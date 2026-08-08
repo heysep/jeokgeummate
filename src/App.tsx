@@ -7,36 +7,21 @@ import {
   compoundSavingsInterest,
   dDay,
   depositResult,
-  effectiveYieldPct,
   maturityDate,
   monthsElapsed,
   progressRatio,
   requiredMonthly,
-  savingsSeries,
   savingsSimple,
   taxOnInterest,
   type TaxMode,
 } from './core/savings';
 import {
-  copyText,
   loadLastInput,
   loadSavings,
   saveLastInput,
   saveSavings,
   type SavedSaving,
 } from './core/storage';
-
-// 보너스(금리 비교)는 순수 추가분이라 기존 import 줄을 건드리지 않고 따로 가져온다.
-import { canShowRewarded, showRewarded } from './ads/rewarded';
-
-/** 보너스에서 비교할 금리 차이(%p) */
-const RATE_DELTAS = [-1, -0.5, -0.25, 0.25, 0.5, 1] as const;
-
-/**
- * 보너스 해제 여부. 탭을 옮기면 SavingsTab이 다시 마운트되므로 컴포넌트 state로 두면
- * 광고를 본 사실이 사라진다. 모듈 스코프에 둬서 앱이 살아 있는 동안 유지한다.
- */
-let rateUnlocked = false;
 
 const TABS = ['적금', '목표', '예금', '내 적금'] as const;
 type Tab = (typeof TABS)[number];
@@ -228,48 +213,6 @@ function SliderField({
   );
 }
 
-/**
- * 만기 금액 추이 — 개월별 세후 수령액을 꺾은선으로 그린다.
- * 외부 차트 라이브러리를 쓰지 않고 SVG를 직접 그린다(번들 크기).
- */
-function TrendChart({ series, months }: { series: number[]; months: number }) {
-  if (series.length < 2) return null;
-  const w = 300;
-  const h = 110;
-  const pad = 6;
-  const max = Math.max(...series);
-  const min = Math.min(...series);
-  const span = max - min || 1;
-  const x = (i: number) => pad + (i / (series.length - 1)) * (w - pad * 2);
-  const y = (v: number) => h - pad - ((v - min) / span) * (h - pad * 2);
-  const line = series.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
-  const area = `${line} L${x(series.length - 1).toFixed(1)} ${h - pad} L${x(0).toFixed(1)} ${h - pad} Z`;
-  return (
-    <div className="chart">
-      <div className="chart-head">
-        <span className="chart-title">만기까지 쌓이는 금액</span>
-        <span className="chart-note">{months}개월 · 세후 기준</span>
-      </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="chart-svg" role="img" aria-label="개월별 예상 수령액 추이">
-        <path d={area} fill="rgba(184, 134, 11, 0.14)" />
-        <path
-          d={line}
-          fill="none"
-          stroke="var(--gold)"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx={x(series.length - 1)} cy={y(series[series.length - 1])} r="3.6" fill="var(--gold-deep)" />
-      </svg>
-      <div className="chart-axis">
-        <span>1개월 {won(series[0])}</span>
-        <span>만기 {won(series[series.length - 1])}</span>
-      </div>
-    </div>
-  );
-}
-
 function TaxPicker({ mode, onChange }: { mode: TaxMode; onChange: (m: TaxMode) => void }) {
   return (
     <div className="chips" role="radiogroup" aria-label="과세 방식">
@@ -340,34 +283,6 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
   const r = savingsSimple(m, num(rate), n, tax);
   const compoundInterest = compoundSavingsInterest(m, num(rate), n);
   const compoundTotal = r.principal + compoundInterest - taxOnInterest(compoundInterest, tax);
-  const series = savingsSeries(m, num(rate), n, tax);
-  const effective = effectiveYieldPct(r.principal, r.interest);
-  const effectiveNet = effectiveYieldPct(r.principal, r.netInterest);
-
-  // 보너스: 금리가 달라지면 만기 수령액이 얼마나 달라지는지. 광고를 본 뒤 열린다.
-  const [bonus, setBonus] = useState(rateUnlocked);
-  const [bonusLoading, setBonusLoading] = useState(false);
-  const unlockBonus = () => {
-    if (bonus || bonusLoading) return;
-    setBonusLoading(true);
-    showRewarded({
-      onReward: () => {
-        rateUnlocked = true;
-        setBonus(true);
-      },
-      onClose: () => setBonusLoading(false),
-    });
-  };
-  // 금리는 음수가 될 수 없다 — 0% 아래로 내려가는 칸은 아예 만들지 않는다.
-  const rateRows = useMemo(() => {
-    if (!bonus || m === 0 || n === 0) return [];
-    const baseRate = num(rate);
-    return RATE_DELTAS.filter((d) => baseRate + d >= 0).map((d) => {
-      const total = savingsSimple(m, baseRate + d, n, tax).total;
-      return { delta: d, ratePct: baseRate + d, total, diff: total - r.total };
-    });
-  }, [bonus, m, n, rate, tax, r.total]);
-
   const saveToMine = () => {
     if (m === 0 || n === 0) return;
     const item: SavedSaving = {
@@ -380,26 +295,16 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
       taxMode: tax,
     };
     onSave(item);
-  };
+    /*
+      광고를 화면에 더 그리지 않고 '시점'으로 붙인다.
 
-  const [copied, setCopied] = useState(false);
-  /**
-   * 결과 카드가 이미 화면에 뜬 뒤에만 눌리는 버튼이라 "결과보다 광고가 먼저" 경로가
-   * 생기지 않는다. 임계값은 이 화면의 기존 호출부와 같은 2 — 카운터가 모듈 스코프 공유다.
-   * 딥링크는 카톡 등에 붙여넣으면 탭이 되지 않으므로 검색 문구를 발급처로 남긴다.
-   */
-  const onCopy = () => {
-    copyText(
-      [
-        `월 ${won(m)} · 연 ${num(rate)}% · ${n}개월 적금`,
-        `만기 수령액(단리) ${won(r.total)}`,
-        `원금 ${won(r.principal)} · 세후 이자 ${won(r.netInterest)}`,
-        '',
-        "토스에서 '적금 메이트' 검색",
-      ].join('\n')
-    );
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+      걷어낸 리워드 CTA는 결과 아래에 버튼 한 줄을 상시 차지했다. 대신 여기 —
+      사용자가 하려던 일(저장)을 **끝낸 직후** —에 전면광고 카운터를 올린다.
+      끝난 동작이라 무엇도 가리지 않고, 화면에는 아무것도 추가되지 않는다.
+
+      카운터는 슬라이더 정착 카운터와 같은 것을 쓴다(세션 1회). 노출 총량은 그대로 두고,
+      슬라이더를 안 만지고 바로 저장하는 사람에게도 도달 경로를 하나 열어줄 뿐이다.
+    */
     bumpInterstitial(2);
   };
 
@@ -440,66 +345,12 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
       <button className="btn-primary" onClick={saveToMine}>
         이 조건으로 내 적금에 저장
       </button>
-      {/* 저장 CTA의 자리(리텐션 근거)는 그대로 두고 그 아래에 온다 — 결과를 가리지 않는다 */}
-      <button className="copy-btn" onClick={onCopy}>
-        <Icon name={copied ? 'check' : 'copy'} />
-        {copied ? '복사했어요' : '결과 복사'}
-      </button>
-
       {/*
-        저장 버튼 아래가 "왜 있는지 모르겠다"는 말을 들었다. 내용이 나쁜 게 아니라
-        제목 없이 이어 붙어 있어서 남은 조각처럼 읽힌 것이다. 차트와 실제 수익률은
-        둘 다 "왜 이 금액이 나왔는지"를 설명한다 — 한 제목 아래로 묶어 목적을 밝힌다.
+        저장 버튼 아래에 있던 결과 복사·추이 차트·실제 수익률 노트·리워드 광고 CTA를 걷어냈다.
+        각각은 맞는 내용이었지만 답을 이미 본 사람에게 네 덩어리가 더 이어지면서
+        "왜 있는지 모르겠는" 화면이 됐다. 이 앱이 해야 할 일은 만기액을 보여주고
+        저장으로 잇는 것 하나다.
       */}
-      <div className="edit-head">이 금액이 나온 이유</div>
-      <TrendChart series={series} months={n} />
-      <div className="note">
-        <span className="note-title">원금 대비 실제 수익률</span>
-        <span className="note-big">
-          {effectiveNet.toFixed(2)}%<span className="note-unit"> (세전 {effective.toFixed(2)}%)</span>
-        </span>
-        <span className="note-body">
-          적금은 매달 나눠 넣기 때문에 평균 예치 기간이 절반 남짓이에요. 그래서 연 {num(rate)}% 상품이어도 총 납입
-          원금 대비로는 {effectiveNet.toFixed(2)}%가 돼요.
-        </span>
-      </div>
-      {/* 보너스 — 토스 앱 밖에서는 canShowRewarded()가 false라 버튼 자체가 안 보인다 */}
-      {canShowRewarded() && !bonus && (
-        <button type="button" className="bonus-cta" onClick={unlockBonus} disabled={bonusLoading}>
-          {bonusLoading ? '광고 확인 중' : '광고 보고 금리가 달라지면 얼마나 차이 나는지 보기'}
-        </button>
-      )}
-      {bonus && (
-        <div className="note">
-          <span className="note-title">금리가 달라지면 (단리 · {n}개월)</span>
-          {rateRows.length === 0 && (
-            <span className="note-body">월 납입액과 기간을 넣으면 금리별 차이를 보여 드려요.</span>
-          )}
-          <div className="rate-list">
-            {rateRows.map((row) => (
-              <div className="rate-row" key={row.delta}>
-                <span className="rate-pct">
-                  연 {row.ratePct.toFixed(2)}%
-                  <span className="rate-delta">
-                    {row.delta > 0 ? '+' : ''}
-                    {row.delta}%p
-                  </span>
-                </span>
-                <span className="rate-total">{won(row.total)}</span>
-                <span className={`rate-diff${row.diff >= 0 ? ' up' : ' down'}`}>
-                  {row.diff >= 0 ? '+' : '-'}
-                  {won(Math.abs(row.diff))}
-                </span>
-              </div>
-            ))}
-          </div>
-          <span className="note-body">
-            연 {num(rate)}% 기준 {won(r.total)}과 비교한 값이에요. 금리 차이가 만기에 얼마로 돌아오는지 그대로
-            보여 드려요.
-          </span>
-        </div>
-      )}
-
     </section>
   );
 }
