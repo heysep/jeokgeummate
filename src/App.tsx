@@ -405,11 +405,14 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
 
   return (
     <section className="panel">
-      <SliderField label="월 납입액" value={monthly} onChange={setMonthly} suffix="원" min={0} max={2000000} step={10000} money />
-      <SliderField label="연이율" value={rate} onChange={setRate} suffix="%" min={0} max={10} step={0.1} />
-      <SliderField label="기간" value={months} onChange={setMonths} suffix="개월" min={1} max={60} step={1} />
-      {/* tax는 위 정착 카운터의 의존성에 이미 들어 있다 — 여기서 또 세면 두 번 센다 */}
-      <TaxPicker mode={tax} onChange={setTax} />
+      {/*
+        답을 맨 위에 둔다.
+
+        원래는 슬라이더 세 개와 과세 칩을 지나야 결과가 나왔다. 그래서 앱을 열면
+        입력 폼만 보이고 "이게 뭘 해주는 앱인지"가 첫 화면에서 안 읽혔다.
+        기본값이 채워져 있으므로 결과는 언제나 존재한다 — 감출 이유가 없다.
+        입력은 답을 본 다음 "바꿔보는" 것이라 아래가 맞는 순서다.
+      */}
       <ResultCard
         title="만기 수령액 (단리)"
         big={won(r.total)}
@@ -421,6 +424,13 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
           ['월복리라면', `${won(compoundTotal)} (+${(compoundTotal - r.total).toLocaleString('ko-KR')}원)`],
         ]}
       />
+
+      <div className="edit-head">조건 바꿔보기</div>
+      <SliderField label="월 납입액" value={monthly} onChange={setMonthly} suffix="원" min={0} max={2000000} step={10000} money />
+      <SliderField label="연이율" value={rate} onChange={setRate} suffix="%" min={0} max={10} step={0.1} />
+      <SliderField label="기간" value={months} onChange={setMonths} suffix="개월" min={1} max={60} step={1} />
+      {/* tax는 위 정착 카운터의 의존성에 이미 들어 있다 — 여기서 또 세면 두 번 센다 */}
+      <TaxPicker mode={tax} onChange={setTax} />
       {/*
         저장 CTA는 결과 카드 바로 아래에 둔다.
         예전에는 차트·수익률 노트·보너스 표를 전부 지나야 나왔다. 그런데 이 앱의
@@ -727,8 +737,12 @@ export function App() {
   return (
     <div className="app">
       <header>
+        {/*
+          부제를 뺐다. 네 탭 모두에서 같은 문장이 두 줄을 차지하는데,
+          바로 아래 탭 이름(적금·목표·예금·내 적금)이 이미 같은 정보를 준다.
+          첫 화면의 세로 공간은 답에 쓴다.
+        */}
         <h1 className="hdr-title">적금 메이트</h1>
-        <p className="hdr-sub">적금·예금 만기액과 목표 월 납입액을 한 번에</p>
       </header>
 
       <ReturnStrip items={savings} onOpen={() => setTab('내 적금')} />

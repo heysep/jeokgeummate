@@ -63,22 +63,28 @@ export function PushOptIn() {
     setVisible(false);
   };
 
+  /*
+    카드가 아니라 한 줄로 둔다.
+
+    예전에는 제목 + 두 줄 설명 + 파란 채움 버튼이 달린 큰 카드였는데,
+    **그 생김새가 광고와 구별되지 않았다.** 실제로 "광고를 왜 저렇게 넣었냐"는 말을 들었다.
+    이 앱에서 파란 채움 버튼은 '내 적금에 저장'이라는 핵심 동작에만 쓰고,
+    알림 권유는 본문 톤의 조용한 한 줄로 내린다. 기능은 그대로다.
+  */
   return (
-    <div className="push-optin" role="region" aria-label="납입 알림 받기">
-      <div className="push-optin-text">
-        <span className="push-optin-title">납입일 놓치지 않기</span>
-        <span className="push-optin-desc">매주 월요일 오전 9시에 이번 주 납입 예정 적금을 알려드려요.</span>
-      </div>
-      <div className="push-optin-actions">
-        <button type="button" className="push-optin-btn" onClick={subscribe}>
-          받기
-        </button>
-        <button type="button" className="push-optin-close" onClick={dismiss} aria-label="닫기">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </div>
+    <div className="push-row" role="region" aria-label="납입 알림 받기">
+      <button type="button" className="push-row-main" onClick={subscribe}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M18 8.5a6 6 0 1 0-12 0c0 6-2 7.5-2 7.5h16s-2-1.5-2-7.5" />
+          <path d="M13.7 19.5a2 2 0 0 1-3.4 0" />
+        </svg>
+        <span>매주 월요일 납입 예정 알림 받기</span>
+      </button>
+      <button type="button" className="push-row-close" onClick={dismiss} aria-label="알림 권유 닫기">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
     </div>
   );
 }
