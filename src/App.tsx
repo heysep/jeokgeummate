@@ -445,6 +445,13 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
         <Icon name={copied ? 'check' : 'copy'} />
         {copied ? '복사했어요' : '결과 복사'}
       </button>
+
+      {/*
+        저장 버튼 아래가 "왜 있는지 모르겠다"는 말을 들었다. 내용이 나쁜 게 아니라
+        제목 없이 이어 붙어 있어서 남은 조각처럼 읽힌 것이다. 차트와 실제 수익률은
+        둘 다 "왜 이 금액이 나왔는지"를 설명한다 — 한 제목 아래로 묶어 목적을 밝힌다.
+      */}
+      <div className="edit-head">이 금액이 나온 이유</div>
       <TrendChart series={series} months={n} />
       <div className="note">
         <span className="note-title">원금 대비 실제 수익률</span>
@@ -508,10 +515,6 @@ function GoalTab() {
 
   return (
     <section className="panel">
-      <SliderField label="목표 금액" value={goal} onChange={setGoal} suffix="원" min={0} max={100000000} step={1000000} money />
-      <SliderField label="기간" value={months} onChange={setMonths} suffix="개월" min={1} max={60} step={1} />
-      <SliderField label="연이율" value={rate} onChange={setRate} suffix="%" min={0} max={10} step={0.1} />
-      <TaxPicker mode={tax} onChange={(m) => { setTax(m); bumpInterstitial(2); }} />
       <ResultCard
         title="필요한 월 납입액 (단리 기준)"
         big={need === 0 ? '-' : `월 ${won(need)}`}
@@ -530,6 +533,12 @@ function GoalTab() {
               ]
         }
       />
+
+      <div className="edit-head">조건 바꿔보기</div>
+      <SliderField label="목표 금액" value={goal} onChange={setGoal} suffix="원" min={0} max={100000000} step={1000000} money />
+      <SliderField label="기간" value={months} onChange={setMonths} suffix="개월" min={1} max={60} step={1} />
+      <SliderField label="연이율" value={rate} onChange={setRate} suffix="%" min={0} max={10} step={0.1} />
+      <TaxPicker mode={tax} onChange={(m) => { setTax(m); bumpInterstitial(2); }} />
     </section>
   );
 }
@@ -545,6 +554,18 @@ function DepositTab() {
 
   return (
     <section className="panel">
+      <ResultCard
+        title={`예금 만기 수령액 (${compound ? '월복리' : '단리'})`}
+        big={won(r.total)}
+        rows={[
+          ['원금', won(r.principal)],
+          ['세전 이자', won(r.interest)],
+          ['세금', won(r.tax)],
+          ['세후 이자', won(r.netInterest)],
+        ]}
+      />
+
+      <div className="edit-head">조건 바꿔보기</div>
       <SliderField label="맡길 목돈" value={principal} onChange={setPrincipal} suffix="원" min={0} max={100000000} step={1000000} money />
       <SliderField label="연이율" value={rate} onChange={setRate} suffix="%" min={0} max={10} step={0.1} />
       <SliderField label="기간" value={months} onChange={setMonths} suffix="개월" min={1} max={60} step={1} />
@@ -557,16 +578,6 @@ function DepositTab() {
         </button>
       </div>
       <TaxPicker mode={tax} onChange={(m) => { setTax(m); bumpInterstitial(2); }} />
-      <ResultCard
-        title={`예금 만기 수령액 (${compound ? '월복리' : '단리'})`}
-        big={won(r.total)}
-        rows={[
-          ['원금', won(r.principal)],
-          ['세전 이자', won(r.interest)],
-          ['세금', won(r.tax)],
-          ['세후 이자', won(r.netInterest)],
-        ]}
-      />
     </section>
   );
 }
