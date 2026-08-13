@@ -206,6 +206,13 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 .saving-row span:last-child { font-weight: 700; color: var(--text); text-align: right; }
 .saving-row.strong span { font-size: 14px; font-weight: 800; color: var(--gold-deep); }
 
+/* 리워드 광고로 여는 월별 추이. 길어질 수 있어 자체 스크롤을 준다 — 목록 전체가 밀리지 않게. */
+.saving-series { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.saving-series-cap { font-size: 12px; font-weight: 700; color: var(--sub); }
+.saving-series-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.saving-series-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--sub); }
+.saving-series-list li span:last-child { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
 .strip {
   display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left;
   background: var(--gold-soft); border-radius: 14px; padding: 14px 16px; min-height: 56px; width: 100%;

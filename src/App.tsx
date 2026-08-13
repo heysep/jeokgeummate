@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
 import { bumpInterstitial, bumpInterstitialSettled } from './ads/interstitial';
+import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { PushOptIn } from './components/PushOptIn';
 import {
   compoundSavingsInterest,
@@ -11,6 +12,7 @@ import {
   monthsElapsed,
   progressRatio,
   requiredMonthly,
+  savingsSeries,
   savingsSimple,
   taxOnInterest,
   type TaxMode,
@@ -445,8 +447,26 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
   const [rate, setRate] = useState('3.5');
   const [months, setMonths] = useState('12');
   const [start, setStart] = useState(todayISO());
+  const [series, setSeries] = useState(false);
+  const [seriesLoading, setSeriesLoading] = useState(false);
 
   const update = onChange;
+
+  /*
+    리워드 광고 진입점.
+
+    계산 탭의 저장 버튼 아래에 있던 리워드 CTA는 화면을 정리하면서 걷어냈고,
+    그 뒤로 리워드 노출이 0이 됐다(지면 eCPM 35,450원, 30일 무노출이면 지면 삭제).
+    되돌리는 대신 '내 적금' 탭에 둔다 — 여기 오는 사람은 이미 저장을 마쳐서
+    목적을 달성한 상태라 광고가 흐름을 끊지 않는다.
+
+    잠그는 건 월별 추이라는 **덤**이다. 기존에 보이던 값은 하나도 가리지 않는다.
+  */
+  const unlockSeries = () => {
+    if (series || seriesLoading) return;
+    setSeriesLoading(true);
+    showRewarded({ onReward: () => setSeries(true), onClose: () => setSeriesLoading(false) });
+  };
 
   const add = () => {
     if (num(monthly) === 0 || num(months) === 0) return;
@@ -544,6 +564,19 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
                     <span>{won(res.total)}</span>
                   </div>
                 </div>
+                {series && (
+                  <div className="saving-series">
+                    <span className="saving-series-cap">월별 예상 수령액</span>
+                    <ol className="saving-series-list">
+                      {savingsSeries(it.monthly, it.ratePct, it.months, mode).map((total, i) => (
+                        <li key={i}>
+                          <span>{i + 1}개월</span>
+                          <span>{won(total)}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
                 <button className="btn-del" onClick={() => update(items.filter((x) => x.id !== it.id))}>
                   삭제
                 </button>
@@ -551,6 +584,13 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
             );
           })}
         </ul>
+      )}
+
+      {/* 토스 앱 밖에서는 canShowRewarded()가 false라 버튼 자체가 안 보인다 */}
+      {items.length > 0 && !series && canShowRewarded() && (
+        <button className="bonus-cta" onClick={unlockSeries} disabled={seriesLoading}>
+          {seriesLoading ? '불러오는 중' : '광고 보고 월별 추이 열기'}
+        </button>
       )}
     </section>
   );

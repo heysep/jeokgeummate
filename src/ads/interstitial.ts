@@ -1,4 +1,5 @@
 import { loadFullScreenAd, showFullScreenAd } from '@apps-in-toss/web-framework';
+import { FULLSCREEN_AD_ID } from './config';
 
 /**
  * 토스 전면(영상) 광고. VITE_FULLSCREEN_AD_ID로 그룹 ID 주입.
@@ -7,7 +8,7 @@ import { loadFullScreenAd, showFullScreenAd } from '@apps-in-toss/web-framework'
  * 빈도 정책: 사용자의 능동 액션 N회째에 1번, 세션당 최대 1회.
  * 진입 즉시 전면광고는 이탈·심사 리스크가 커서 쓰지 않는다.
  */
-const FS_AD_ID = (import.meta.env.VITE_FULLSCREEN_AD_ID as string | undefined) ?? '';
+const FS_AD_ID = FULLSCREEN_AD_ID;
 const SESSION_CAP = 1;
 let shownCount = 0;
 let actionCount = 0;
