@@ -293,3 +293,18 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 .rate-diff { grid-column: 2; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .rate-diff.up { color: #0f9d58; }
 .rate-diff.down { color: #d93025; }
+
+/* 알림 제안을 닫아도 다시 열 수 있게 남기는 줄 */
+.push-optin-again {
+  display: block;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 12px;
+  background: none;
+  border: none;
+  color: var(--accent, #B8860B);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
