@@ -36,6 +36,17 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
   background: var(--card); border: 1px solid var(--line); border-radius: 18px;
   padding: 20px; display: flex; flex-direction: column; gap: 14px;
 }
+/* 크로스 프로모션 — 결과 아래에서 인접 앱으로 보낸다 */
+.promo-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--gold-deep); }
+.promo { list-style: none; margin: -6px 0 -4px; padding: 0; }
+.promo li + li { border-top: 1px solid var(--line); }
+.promo-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; padding: 13px 2px; background: none; border: none; cursor: pointer;
+  font: inherit; font-size: 15px; font-weight: 500; text-align: left; color: inherit;
+}
+.promo-chev { flex: none; opacity: 0.45; font-size: 20px; line-height: 1; }
+
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 340px) { .grid2 { grid-template-columns: 1fr; } }
 

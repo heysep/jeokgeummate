@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
-import { bumpInterstitial, bumpInterstitialSettled } from './ads/interstitial';
+import { bumpInterstitial } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
+import { CrossPromo } from './components/CrossPromo';
 import { PushOptIn } from './components/PushOptIn';
 import {
   compoundSavingsInterest,
@@ -265,20 +266,18 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
   }, [monthly, rate, months, tax]);
 
   /*
-    조건을 바꿔가며 살펴보는 사람에게만 전면광고를 센다.
+    ❌ 입력값 변경(슬라이더·과세 칩)으로 전면광고를 세던 코드를 걷어냈다.
 
-    슬라이더가 세 개라 여기가 유일한 공통 길목이다. 다만 첫 실행은 마운트라
-    조작이 아니므로 건너뛰고, 드래그는 정착 후 1회로 접는다(bumpInterstitialSettled).
-    결과는 열자마자 기본값으로 보이므로 첫 답을 광고가 막지 않는다.
+    사용자가 아무 전환도 누르지 않았는데 광고가 저절로 뜨는 구조였다. 마운트는
+    건너뛰고 있었지만, 값을 세 번 바꾸면 900ms 뒤 광고가 튀어나오는 건 결국
+    "횟수를 세서 문턱을 넘으면 자동으로 뜨는" 형태다. 같은 워크스페이스의
+    청년미래적금이 정확히 이 형태로 "미니앱 접속 직후 바텀시트가 바로 노출돼요"
+    사유로 반려됐다(심사건 20260812-7).
+
+    전면은 이제 **사용자가 누른 전환**에서만 뜬다 — 탭 전환(App)과 저장 완료(아래).
+    입력 중은 서브태스크 한복판이라 방해 비용이 가장 큰 지점이기도 하다
+    (Adamczyk & Bailey, CHI 2004).
   */
-  const mounted = useRef(false);
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    bumpInterstitialSettled(3);
-  }, [monthly, rate, months, tax]);
 
   const m = num(monthly);
   const n = Math.round(num(months));
@@ -391,7 +390,8 @@ function GoalTab() {
       <SliderField label="목표 금액" value={goal} onChange={setGoal} suffix="원" min={0} max={100000000} step={1000000} money />
       <SliderField label="기간" value={months} onChange={setMonths} suffix="개월" min={1} max={60} step={1} />
       <SliderField label="연이율" value={rate} onChange={setRate} suffix="%" min={0} max={10} step={0.1} />
-      <TaxPicker mode={tax} onChange={(m) => { setTax(m); bumpInterstitial(2); }} />
+      {/* 과세 방식은 입력이다 — 여기서 전면 카운터를 올리면 조작 중에 광고가 뜬다 */}
+      <TaxPicker mode={tax} onChange={setTax} />
     </section>
   );
 }
@@ -430,7 +430,8 @@ function DepositTab() {
           월복리
         </button>
       </div>
-      <TaxPicker mode={tax} onChange={(m) => { setTax(m); bumpInterstitial(2); }} />
+      {/* 과세 방식은 입력이다 — 여기서 전면 카운터를 올리면 조작 중에 광고가 뜬다 */}
+      <TaxPicker mode={tax} onChange={setTax} />
     </section>
   );
 }
@@ -649,9 +650,25 @@ export function App() {
 
       <ReturnStrip items={savings} onOpen={() => setTab('내 적금')} />
 
+      {/*
+        전면광고는 여기서 센다 — 사용자가 탭을 눌러 화면을 바꾸는 순간이
+        이 앱에서 가장 명확한 "작업을 끝내고 스스로 다음으로 가겠다고 누른" 지점이다.
+        같은 탭을 다시 누르는 건 전환이 아니므로 세지 않는다. 세션 1회 상한은
+        interstitial.ts가 건다.
+      */}
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            className={`tab${tab === t ? ' on' : ''}`}
+            onClick={() => {
+              if (t === tab) return;
+              setTab(t);
+              bumpInterstitial(2);
+            }}
+          >
             <Icon name={icons[t]} />
             <span>{t}</span>
           </button>
@@ -677,6 +694,20 @@ export function App() {
         재노출을 막으므로 여기서 추가 조건은 불필요하다.
       */}
       <PushOptIn />
+
+      {/*
+        결과를 본 뒤에 둔다. 만기 수령액을 확인한 사용자는 이미 "내 돈" 맥락에 있어서
+        인접 앱으로 넘어갈 확률이 높다. appName은 콘솔 슬롯 값이라 제목과 다를 수 있다 —
+        tripbudget이 청년미래적금이다.
+      */}
+      <CrossPromo
+        items={[
+          { appName: 'mynetpay', label: '내 월급 실수령액 확인하기' },
+          { appName: 'tripbudget', label: '청년미래적금 3년 뒤 수령액 보기' },
+          { appName: 'eitc', label: '받을 수 있는 근로장려금 확인하기' },
+          { appName: 'quitplan', label: '내 대출 언제 끝나는지 보기' },
+        ]}
+      />
 
       <p className="disclaimer">
         본 계산 결과는 참고용 모의 계산으로 법적 효력이 없어요. 실제 이자·세금은 상품 약관과 가입 조건에 따라 달라질 수
