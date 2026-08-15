@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
-import { bumpInterstitial } from './ads/interstitial';
+import { bumpInterstitial, preloadInterstitial } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { CrossPromo } from './components/CrossPromo';
 import { PushOptIn } from './components/PushOptIn';
@@ -266,6 +266,26 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
   }, [monthly, rate, months, tax]);
 
   /*
+    리워드 진입점 ①(결과 화면).
+
+    이 자리에 있던 리워드 CTA는 c1f1eab에서 "저장 아래 네 덩어리"의 하나로 걷어냈다.
+    화면을 정리한 판단 자체는 맞았지만, 그 뒤 리워드 노출이 7일 7회로 떨어졌다 —
+    남은 진입점이 '내 적금' 탭 하나뿐인데 거기는 저장을 마친 사람만 닿고,
+    DAU의 96%가 신규라 사실상 아무도 도달하지 못했다.
+
+    되돌리는 게 아니라 **한 줄만** 되살린다. 실측으로 리워드 eCPM은 배너의 267배,
+    전면의 2.2배(청년미래적금 8/14 기준 99,239원)라 진입점 하나의 값이 네 덩어리와
+    다르다. 잠그는 건 월별 추이라는 덤이고, 이미 보이던 값은 하나도 가리지 않는다.
+  */
+  const [series, setSeries] = useState(false);
+  const [seriesLoading, setSeriesLoading] = useState(false);
+  const unlockSeries = () => {
+    if (series || seriesLoading) return;
+    setSeriesLoading(true);
+    showRewarded({ onReward: () => setSeries(true), onClose: () => setSeriesLoading(false) });
+  };
+
+  /*
     ❌ 입력값 변경(슬라이더·과세 칩)으로 전면광고를 세던 코드를 걷어냈다.
 
     사용자가 아무 전환도 누르지 않았는데 광고가 저절로 뜨는 구조였다. 마운트는
@@ -303,10 +323,11 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
       사용자가 하려던 일(저장)을 **끝낸 직후** —에 전면광고 카운터를 올린다.
       끝난 동작이라 무엇도 가리지 않고, 화면에는 아무것도 추가되지 않는다.
 
-      카운터는 슬라이더 정착 카운터와 같은 것을 쓴다(세션 1회). 노출 총량은 그대로 두고,
-      슬라이더를 안 만지고 바로 저장하는 사람에게도 도달 경로를 하나 열어줄 뿐이다.
+      문턱은 1이다. 2였을 때 전면 도달률이 유저당 0.16에 그쳤다 — 저장과 탭 전환은
+      둘 다 '한 번이면 충분한' 동작이라 두 번을 요구하면 대부분이 못 넘는다.
+      진입 직후 노출은 문턱이 아니라 interstitial.ts의 8초 가드가 막는다.
     */
-    bumpInterstitial(2);
+    bumpInterstitial(1);
   };
 
   return (
@@ -347,11 +368,28 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
         이 조건으로 내 적금에 저장
       </button>
       {/*
-        저장 버튼 아래에 있던 결과 복사·추이 차트·실제 수익률 노트·리워드 광고 CTA를 걷어냈다.
-        각각은 맞는 내용이었지만 답을 이미 본 사람에게 네 덩어리가 더 이어지면서
-        "왜 있는지 모르겠는" 화면이 됐다. 이 앱이 해야 할 일은 만기액을 보여주고
-        저장으로 잇는 것 하나다.
+        저장 버튼 아래에 있던 결과 복사·추이 차트·실제 수익률 노트를 걷어낸 판단은 유지한다.
+        답을 이미 본 사람에게 네 덩어리가 이어지면 "왜 있는지 모르겠는" 화면이 된다.
+        여기 남는 건 잠금 해제 한 줄뿐이고, 열기 전에는 버튼 하나 높이만 쓴다.
       */}
+      {!series && canShowRewarded() && (
+        <button className="bonus-cta" onClick={unlockSeries} disabled={seriesLoading}>
+          {seriesLoading ? '불러오는 중' : '광고 보고 월별 추이 열기'}
+        </button>
+      )}
+      {series && (
+        <div className="saving-series">
+          <span className="saving-series-cap">월별 예상 수령액</span>
+          <ol className="saving-series-list">
+            {savingsSeries(m, num(rate), n, tax).map((total, i) => (
+              <li key={i}>
+                <span>{i + 1}개월</span>
+                <span>{won(total)}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </section>
   );
 }
@@ -628,6 +666,16 @@ export function App() {
    * "내가 담아둔 것"에 닿기까지 한 번 더 눌러야 했다. 재방문자에게는 자기 적금이 홈이다.
    */
   const [tab, setTab] = useState<Tab>(() => (loadSavings().length > 0 ? '내 적금' : '적금'));
+  /*
+    전면 광고를 진입 시점에 미리 받아 둔다.
+
+    전에는 전환이 일어난 그 순간 로드를 시작해서, 로드가 1~2초를 넘으면 사용자는
+    이미 다음 화면을 보고 있었다. 실측으로 요청 739건 중 노출은 336건(45%)이었다.
+    받아 두기만 할 뿐 띄우지는 않는다 — 띄우는 건 bumpInterstitial의 몫이다.
+  */
+  useEffect(() => {
+    preloadInterstitial();
+  }, []);
   const updateSavings = (next: SavedSaving[]) => {
     setSavings(next);
     saveSavings(next);
@@ -666,7 +714,7 @@ export function App() {
             onClick={() => {
               if (t === tab) return;
               setTab(t);
-              bumpInterstitial(2);
+              bumpInterstitial(1);
             }}
           >
             <Icon name={icons[t]} />

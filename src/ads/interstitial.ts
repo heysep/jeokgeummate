@@ -2,7 +2,7 @@ import { loadFullScreenAd, showFullScreenAd } from '@apps-in-toss/web-framework'
 import { FULLSCREEN_AD_ID } from './config';
 
 /**
- * 토스 전면(영상) 광고. VITE_FULLSCREEN_AD_ID로 그룹 ID 주입.
+ * 토스 전면(영상) 광고.
  * ID 미발급/미지원/실패는 전부 흡수 — 광고 없이 그대로 진행한다.
  *
  * 빈도 정책: 사용자의 능동 액션 N회째에 1번, 세션당 최대 1회.
@@ -10,31 +10,81 @@ import { FULLSCREEN_AD_ID } from './config';
  */
 const FS_AD_ID = FULLSCREEN_AD_ID;
 const SESSION_CAP = 1;
+
+/**
+ * 진입 직후 노출을 막는 시간 안전판.
+ *
+ * 문턱만으로는 "앱을 열자마자 탭을 한 번 누르는" 사람을 못 막는다. 청년미래적금이
+ * 정확히 이 형태로 반려됐다("미니앱 접속 직후 바텀시트가 바로 노출돼요").
+ * 도구형 미니앱은 세션이 30초~2분이라 60초를 강제하면 전면이 거의 안 뜬다 —
+ * 도달 경로는 액션 문턱이 정하고, 시간은 진입 직후만 잘라내는 하한으로 짧게 둔다.
+ *
+ * 이 구간에 걸린 액션은 **버리지 않고 미룬다**(카운트는 남고 노출만 다음 액션으로).
+ */
+const MIN_MS_IN_SESSION = 8_000;
+
+let sessionStartedAt = Date.now();
 let shownCount = 0;
 let actionCount = 0;
+/** 로드가 끝나 지금 즉시 띄울 수 있는 광고가 손에 있는가. */
+let ready = false;
+/** 로드 요청을 보내 놓고 응답을 기다리는 중인가(중복 요청 방지). */
+let loading = false;
 
-function play(): void {
-  if (!FS_AD_ID) return;
+/**
+ * 광고를 미리 받아 둔다. 화면 진입 시점에 부른다.
+ *
+ * 왜 필요한가: 전에는 전환이 일어난 **그 순간** 로드를 시작하고 'loaded'가 오면
+ * 그때 띄웠다. 로드가 1~2초를 넘으면 사용자는 이미 다음 화면을 보고 있어서
+ * 노출이 성립하지 않는다. 실측으로 전면 요청 739건 중 노출은 336건(45%)이었다.
+ * 미리 받아 두면 전환 시점에는 띄우기만 하면 된다.
+ */
+export function preloadInterstitial(): void {
+  if (!FS_AD_ID || ready || loading || shownCount >= SESSION_CAP) return;
+  loading = true;
   try {
     loadFullScreenAd({
       options: { adGroupId: FS_AD_ID },
       onEvent: (e) => {
         if (e.type === 'loaded') {
-          try {
-            showFullScreenAd({
-              options: { adGroupId: FS_AD_ID },
-              onEvent: () => {},
-              onError: (err) => console.error(err),
-            });
-          } catch (err) {
-            console.error(err);
-          }
+          ready = true;
+          loading = false;
         }
       },
-      onError: (err) => console.error(err),
+      onError: (err) => {
+        loading = false;
+        console.error(err);
+      },
     });
   } catch (err) {
+    loading = false;
     console.error(err);
+  }
+}
+
+/**
+ * 준비된 광고를 띄운다. 실제로 띄웠으면 true.
+ *
+ * 준비가 안 됐으면 **광고 없이 false를 돌려주고** 다음을 위해 로드만 걸어 둔다.
+ * 정보를 광고 뒤에 가두지 않는다.
+ */
+function play(): boolean {
+  if (!FS_AD_ID) return false;
+  if (!ready) {
+    preloadInterstitial();
+    return false;
+  }
+  ready = false;
+  try {
+    showFullScreenAd({
+      options: { adGroupId: FS_AD_ID },
+      onEvent: () => {},
+      onError: (err) => console.error(err),
+    });
+    return true;
+  } catch (err) {
+    console.error(err);
+    return false;
   }
 }
 
@@ -44,12 +94,16 @@ function play(): void {
  * 정확일치(!==)였을 때는 한 상호작용이 bump를 두 번 불러 카운터가 threshold를
  * 건너뛰면 그 세션은 전면광고를 영영 못 띄웠다. 노출 빈도는 그대로 두고
  * 건너뜀만 막는다.
+ *
+ * 세션 캡은 **실제로 띄운 뒤에만** 깎는다. 전에는 play() 앞에서 먼저 깎아서,
+ * 로드가 실패하면 광고는 못 띄웠는데 세션은 소진된 상태가 됐다 — 그 세션은
+ * 다시 시도할 방법이 없었다.
  */
 export function bumpInterstitial(threshold: number): void {
   actionCount++;
   if (shownCount >= SESSION_CAP || actionCount < threshold) return;
-  shownCount++;
-  play();
+  if (Date.now() - sessionStartedAt < MIN_MS_IN_SESSION) return;
+  if (play()) shownCount++;
 }
 
 /**
@@ -73,8 +127,11 @@ export function bumpInterstitialSettled(threshold: number, delay = 900): void {
 
 /** 테스트용 — 모듈 카운터를 초기 상태로 되돌린다. */
 export function __resetInterstitial(): void {
+  sessionStartedAt = Date.now();
   shownCount = 0;
   actionCount = 0;
+  ready = false;
+  loading = false;
   if (settleTimer !== undefined) clearTimeout(settleTimer);
   settleTimer = undefined;
 }
