@@ -4,6 +4,7 @@ import {
   __resetInterstitial,
   bumpInterstitialSettled,
   preloadInterstitial,
+  stopInterstitialTimers,
 } from './interstitial';
 
 /**
@@ -24,18 +25,32 @@ let failLoad = false;
 /** 켜면 네이티브가 onEvent도 onError도 부르지 않는다(응답이 영영 안 오는 상황 재현). */
 let silentLoad = false;
 
+/**
+ * silentLoad 일 때 콜백을 **버리지 않고 모아 둔다.**
+ *
+ * 전에는 그냥 return 했는데, 그러면 "응답이 늦게 도착하는" 상황 자체가 재현되지 않는다.
+ * 세대 토큰이 막으려는 사고가 바로 그 늦은 응답이므로, 목이 그걸 못 만들면
+ * 세대 검사를 통째로 지워도 테스트가 초록이다(실제로 그랬다).
+ * 모아 뒀다가 firePending() 으로 원할 때 발화시킨다.
+ */
+type LoadHandlers = { onEvent?: (e: { type: string }) => void; onError?: (e: unknown) => void };
+let pending: LoadHandlers[] = [];
+
+/** 보류 중인 로드 응답을 순서대로 발화시킨다. 인덱스를 주면 그 한 건만. */
+function fireLoaded(index?: number): void {
+  const targets = index === undefined ? pending.splice(0) : pending.splice(index, 1);
+  for (const h of targets) h.onEvent?.({ type: 'loaded' });
+}
+
 vi.mock('@apps-in-toss/web-framework', () => ({
-  loadFullScreenAd: ({
-    onEvent,
-    onError,
-  }: {
-    onEvent?: (e: { type: string }) => void;
-    onError?: (e: unknown) => void;
-  }) => {
+  loadFullScreenAd: (h: LoadHandlers) => {
     loads++;
-    if (silentLoad) return;
-    if (failLoad) onError?.(new Error('no fill'));
-    else onEvent?.({ type: 'loaded' });
+    if (silentLoad) {
+      pending.push(h);
+      return;
+    }
+    if (failLoad) h.onError?.(new Error('no fill'));
+    else h.onEvent?.({ type: 'loaded' });
   },
   showFullScreenAd: () => {
     shows++;
@@ -48,6 +63,7 @@ beforeEach(() => {
   shows = 0;
   failLoad = false;
   silentLoad = false;
+  pending = [];
   __resetInterstitial();
 });
 afterEach(() => {
@@ -236,5 +252,79 @@ describe('사전 로딩', () => {
     // 전환 시점에는 새로 로드하지 않았다 — 재시도로 손에 든 것을 띄웠다
     expect(loads).toBe(2);
     expect(shows).toBe(1);
+  });
+
+  /*
+    감시 타이머가 loading 을 푼 뒤의 상태 꼬임.
+
+    12초 감시가 loading 을 풀어도 네이티브 로드는 살아 있다(SDK 에 취소 API 가 없다).
+    그 뒤 늦게 도착한 첫 요청의 'loaded' 가 두 번째 요청의 상태를 덮어쓰면
+    두 번째 요청은 응답을 영영 못 받은 채 남는다. 세대 토큰이 그걸 막는다.
+  */
+  it('감시 타이머가 푼 뒤 늦게 온 1세대 응답은 2세대 상태를 건드리지 않는다', () => {
+    // 1세대: 응답이 안 온다 → 12초 감시가 loading 을 풀고 이 세대를 버린다
+    silentLoad = true;
+    preloadInterstitial();
+    expect(loads).toBe(1);
+    vi.advanceTimersByTime(12_000);
+
+    // 2세대: 요청은 나갔지만 아직 응답 전 (역시 보류)
+    preloadInterstitial();
+    expect(loads).toBe(2);
+
+    // 여기서 **1세대 응답이 뒤늦게 도착한다.** 세대 검사가 없으면 이게 ready 를 세우고
+    // 2세대의 watchdog 까지 지워 버린다.
+    fireLoaded(0);
+
+    // 1세대 응답은 버려졌어야 한다 — 손에 든 광고가 없으므로 전환에서 뜨지 않는다
+    passEntryGuard();
+    bumpInterstitialSettled(1);
+    vi.advanceTimersByTime(1000);
+    expect(shows).toBe(0);
+
+    // 그리고 2세대는 아직 살아 있다 — 그 응답이 오면 정상적으로 뜬다
+    fireLoaded(0);
+    bumpInterstitialSettled(1);
+    vi.advanceTimersByTime(1000);
+    expect(shows).toBe(1);
+  });
+
+  it('타이머 정리 후에는 재로드가 돌지 않는다', () => {
+    failLoad = true;
+    preloadInterstitial();
+    expect(loads).toBe(1);
+
+    // 화면이 사라졌다 — 예약된 재로드는 취소돼야 한다
+    stopInterstitialTimers();
+    failLoad = false;
+    vi.advanceTimersByTime(60_000);
+    expect(loads).toBe(1);
+  });
+
+  it('타이머 정리는 감시 타이머도 끈다 — 이후 요청이 막히지 않는다', () => {
+    silentLoad = true;
+    preloadInterstitial();
+    expect(loads).toBe(1);
+
+    stopInterstitialTimers();
+    silentLoad = false;
+    // loading 이 풀려 있어야 다음 요청이 나간다(정리가 loading 을 안 풀면 여기서 막힌다)
+    preloadInterstitial();
+    expect(loads).toBe(2);
+  });
+
+  it('정리 후 뒤늦게 도착한 응답은 광고를 손에 쥐게 하지 않는다', () => {
+    silentLoad = true;
+    preloadInterstitial();
+    stopInterstitialTimers();
+
+    // 화면이 사라진 뒤 응답이 왔다. 이 광고를 ready 로 잡아 두면 안 된다.
+    fireLoaded(0);
+
+    silentLoad = false;
+    passEntryGuard();
+    bumpInterstitialSettled(1);
+    vi.advanceTimersByTime(1000);
+    expect(shows).toBe(0);
   });
 });

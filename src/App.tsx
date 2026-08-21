@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
-import { bumpInterstitial, preloadInterstitial } from './ads/interstitial';
+import { bumpInterstitial, preloadInterstitial, stopInterstitialTimers } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { CrossPromo } from './components/CrossPromo';
 import { PushOptIn } from './components/PushOptIn';
@@ -276,9 +276,31 @@ function SeriesList({ caption, totals }: { caption: string; totals: number[] }) 
  *
  * onClose는 보상 없이 닫았을 때도 오므로 로딩이 풀린다 — 다시 누를 수 있어야 한다.
  */
+/**
+ * 리워드로 잠근 덤의 열림 상태.
+ *
+ * `showRewarded`는 광고를 못 띄우는 환경이면 즉시 보상을 주는 fail-open이다.
+ * 그런데 RewardedCta가 미지원일 때 버튼을 아예 안 그리는 바람에
+ * **그 fail-open 분기에 도달할 방법이 없었다** — 토스 앱 밖·구버전에서는
+ * 잠긴 덤이 영영 열리지 않는다. 잠그는 대상은 덤이지 통행료가 아니다.
+ *
+ * 그래서 열림 판정을 여기로 올린다. 광고를 띄울 수 없는 게 확인되면 그냥 연다.
+ *
+ * 판정을 mount 즉시 하지 않고 늦추는 이유: 토스 앱 안이어도 첫 렌더에는
+ * 브릿지가 아직 안 붙어 있을 수 있다. 그 한 번을 보고 열어버리면 띄울 수 있었던
+ * 광고를 버린다. 전면 프리로드와 같은 4초를 준 뒤 그때도 안 되면 미지원으로 본다.
+ * 한 번 연 것은 다시 잠그지 않는다(브릿지가 늦게 붙어도 마찬가지다).
+ */
 function useRewardedUnlock() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (canShowRewarded()) return;
+    const id = setTimeout(() => {
+      if (!canShowRewarded()) setOpen(true);
+    }, 4000);
+    return () => clearTimeout(id);
+  }, []);
   const unlock = () => {
     if (open || loading) return;
     setLoading(true);
@@ -295,8 +317,10 @@ function useRewardedUnlock() {
  * 신규라 사실상 아무도 도달하지 못했다. 이제 네 탭의 **결과 카드 바로 아래**에
  * 같은 진입점을 두고, 그러려면 한 줄짜리 공용 부품이어야 한다.
  *
- * 이미 열었거나(open) 토스 앱 밖처럼 못 띄우는 환경이면 아무것도 그리지 않는다 —
+ * 이미 열었거나(open) 못 띄우는 환경이면 버튼을 그리지 않는다 —
  * 눌러도 광고가 안 나오는 버튼을 남기지 않는다.
+ * **못 띄우는 환경에서 콘텐츠를 여는 건 useRewardedUnlock의 몫이다.**
+ * 여기서 null을 돌려주는 것이 곧 잠금이 되면 안 된다.
  */
 function RewardedCta({
   state,
@@ -749,7 +773,11 @@ export function App() {
   */
   useEffect(() => {
     const id = setTimeout(preloadInterstitial, 4000);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+      // 모듈 스코프 감시·재로드 타이머까지 같이 끈다 — 화면이 없는데 광고를 받아 두지 않는다.
+      stopInterstitialTimers();
+    };
   }, []);
   const updateSavings = (next: SavedSaving[]) => {
     setSavings(next);

@@ -58,6 +58,15 @@ let loading = false;
 let loadAttempts = 0;
 let loadWatchdog: ReturnType<typeof setTimeout> | undefined;
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * 로드 요청 세대.
+ *
+ * 감시 타이머가 12초 뒤 loading 을 풀어도 **네이티브 로드는 살아 있다** — SDK 에 취소 API 가 없다.
+ * 그 상태에서 다음 전환이 오면 loadFullScreenAd 가 한 번 더 나가고, 뒤늦게 도착한 첫 요청의
+ * 콜백이 두 번째 요청의 상태를 덮어쓴다(ready 를 세우거나 남의 watchdog 을 지운다).
+ * 발행 자체는 막을 수 없으니 **응답을 세대로 가른다** — 자기 세대가 아닌 콜백은 무시한다.
+ */
+let loadGeneration = 0;
 
 /** 로드 대기 상태를 확정지어 다음 요청이 가능하게 만든다. */
 function settleLoading(): void {
@@ -88,29 +97,57 @@ export function preloadInterstitial(): void {
   if (!FS_AD_ID || ready || loading || shownCount >= SESSION_CAP) return;
   loading = true;
   loadAttempts++;
+  const gen = ++loadGeneration;
   loadWatchdog = setTimeout(() => {
     loadWatchdog = undefined;
+    if (gen !== loadGeneration) return;
+    // 이 세대는 버린다. 세대를 올려 뒤늦게 올 응답이 다음 요청을 건드리지 못하게 한다.
+    loadGeneration++;
     loading = false;
   }, LOAD_TIMEOUT_MS);
   try {
     loadFullScreenAd({
       options: { adGroupId: FS_AD_ID },
       onEvent: (e) => {
+        if (gen !== loadGeneration) return;
         if (e.type === 'loaded') {
           ready = true;
           settleLoading();
         }
       },
       onError: (err) => {
+        if (gen !== loadGeneration) return;
         settleLoading();
         scheduleReload();
         console.error(err);
       },
     });
   } catch (err) {
-    settleLoading();
-    scheduleReload();
+    if (gen === loadGeneration) {
+      settleLoading();
+      scheduleReload();
+    }
     console.error(err);
+  }
+}
+
+/**
+ * 화면이 사라질 때 모듈이 들고 있는 타이머를 정리한다.
+ *
+ * 감시 타이머와 재로드 타이머는 모듈 스코프라 컴포넌트 언마운트와 무관하게 살아남는다.
+ * 화면이 없는데 재로드가 돌면 쓰지도 않을 광고를 받고 어뷰징 카운트만 올린다.
+ * 세대도 함께 올려 이미 나간 요청의 응답이 되돌아와도 아무것도 건드리지 못하게 한다.
+ */
+export function stopInterstitialTimers(): void {
+  loadGeneration++;
+  loading = false;
+  if (loadWatchdog !== undefined) {
+    clearTimeout(loadWatchdog);
+    loadWatchdog = undefined;
+  }
+  if (reloadTimer !== undefined) {
+    clearTimeout(reloadTimer);
+    reloadTimer = undefined;
   }
 }
 
@@ -179,6 +216,7 @@ export function bumpInterstitialSettled(threshold: number, delay = 900): void {
 
 /** 테스트용 — 모듈 카운터를 초기 상태로 되돌린다. */
 export function __resetInterstitial(): void {
+  loadGeneration++;
   sessionStartedAt = Date.now();
   shownCount = 0;
   actionCount = 0;
