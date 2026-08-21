@@ -667,14 +667,20 @@ export function App() {
    */
   const [tab, setTab] = useState<Tab>(() => (loadSavings().length > 0 ? '내 적금' : '적금'));
   /*
-    전면 광고를 진입 시점에 미리 받아 둔다.
+    전면 광고를 미리 받아 두되, **부팅 경로에서는 뺀다.**
 
-    전에는 전환이 일어난 그 순간 로드를 시작해서, 로드가 1~2초를 넘으면 사용자는
-    이미 다음 화면을 보고 있었다. 실측으로 요청 739건 중 노출은 336건(45%)이었다.
+    미리 받아 두는 이유: 전환이 일어난 그 순간 로드를 시작하면 로드가 1~2초를 넘겼을 때
+    사용자는 이미 다음 화면을 보고 있다. 실측으로 요청 739건 중 노출은 336건(45%)이었다.
+
+    지연시키는 이유: mount 즉시 부르면 첫 페인트가 그만큼 밀린다. 2026-08-21에 같은 워크스페이스의
+    세금 달력·연봉 실수령액이 정확히 이 형태로 "최초 접속 20초 초과" 반려를 받았다.
+    전면은 어차피 8초 진입 가드 전에는 못 뜨므로 부팅과 경쟁시킬 이유가 없다.
+
     받아 두기만 할 뿐 띄우지는 않는다 — 띄우는 건 bumpInterstitial의 몫이다.
   */
   useEffect(() => {
-    preloadInterstitial();
+    const id = setTimeout(preloadInterstitial, 4000);
+    return () => clearTimeout(id);
   }, []);
   const updateSavings = (next: SavedSaving[]) => {
     setSavings(next);
