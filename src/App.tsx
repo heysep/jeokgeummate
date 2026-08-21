@@ -251,6 +251,68 @@ function ResultCard({ title, rows, big }: { title: string; rows: [string, string
   );
 }
 
+/** 월별 추이 목록 — 리워드로 여는 덤이다. 이미 보이던 값은 하나도 여기 들어오지 않는다. */
+function SeriesList({ caption, totals }: { caption: string; totals: number[] }) {
+  return (
+    <div className="saving-series">
+      <span className="saving-series-cap">{caption}</span>
+      <ol className="saving-series-list">
+        {totals.map((total, i) => (
+          <li key={i}>
+            <span>{i + 1}개월</span>
+            <span>{won(total)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * 리워드 잠금 하나 분량의 상태.
+ *
+ * 같은 코드가 탭마다 복사돼 있었다(열림 플래그 + 로딩 플래그 + unlock 함수).
+ * 진입점을 늘리는 게 이 작업의 목적이라 복사본을 더 만들지 않고 한 곳에 모은다.
+ *
+ * onClose는 보상 없이 닫았을 때도 오므로 로딩이 풀린다 — 다시 누를 수 있어야 한다.
+ */
+function useRewardedUnlock() {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const unlock = () => {
+    if (open || loading) return;
+    setLoading(true);
+    showRewarded({ onReward: () => setOpen(true), onClose: () => setLoading(false) });
+  };
+  return { open, loading, unlock };
+}
+
+/**
+ * 리워드 CTA 한 줄.
+ *
+ * 왜 이 컴포넌트가 따로 있나 — 진입점이 '내 적금' 탭 하나뿐일 때 리워드 노출이
+ * 7일 1회였다(지면 eCPM 71,324원). 저장을 마친 사람만 닿는 자리인데 DAU의 96%가
+ * 신규라 사실상 아무도 도달하지 못했다. 이제 네 탭의 **결과 카드 바로 아래**에
+ * 같은 진입점을 두고, 그러려면 한 줄짜리 공용 부품이어야 한다.
+ *
+ * 이미 열었거나(open) 토스 앱 밖처럼 못 띄우는 환경이면 아무것도 그리지 않는다 —
+ * 눌러도 광고가 안 나오는 버튼을 남기지 않는다.
+ */
+function RewardedCta({
+  state,
+  label,
+}: {
+  state: ReturnType<typeof useRewardedUnlock>;
+  label: string;
+}) {
+  if (state.open || !canShowRewarded()) return null;
+  return (
+    <button className="bonus-cta" onClick={state.unlock} disabled={state.loading}>
+      {state.loading ? '불러오는 중' : label}
+    </button>
+  );
+}
+
 function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
   const last = useMemo(() => loadLastInput(), []);
   const [monthly, setMonthly] = useState(last?.monthly ?? '300000');
@@ -277,13 +339,7 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
     전면의 2.2배(청년미래적금 8/14 기준 99,239원)라 진입점 하나의 값이 네 덩어리와
     다르다. 잠그는 건 월별 추이라는 덤이고, 이미 보이던 값은 하나도 가리지 않는다.
   */
-  const [series, setSeries] = useState(false);
-  const [seriesLoading, setSeriesLoading] = useState(false);
-  const unlockSeries = () => {
-    if (series || seriesLoading) return;
-    setSeriesLoading(true);
-    showRewarded({ onReward: () => setSeries(true), onClose: () => setSeriesLoading(false) });
-  };
+  const series = useRewardedUnlock();
 
   /*
     ❌ 입력값 변경(슬라이더·과세 칩)으로 전면광고를 세던 코드를 걷어냈다.
@@ -352,6 +408,19 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
         ]}
       />
 
+      {/*
+        리워드 CTA는 **결과 카드 바로 아래**다.
+
+        전에는 슬라이더 셋·과세 칩·저장 버튼을 전부 지난 패널 맨 끝에 있었다.
+        390×844에서 첫 화면에 안 들어오는 자리라, 답을 보고 나가는 대다수는
+        버튼이 있다는 것조차 몰랐다(7일 리워드 노출 1회).
+        답을 본 직후가 "하나 더 볼까"가 성립하는 유일한 지점이다.
+      */}
+      <RewardedCta state={series} label="광고 보고 월별 추이 열기" />
+      {series.open && (
+        <SeriesList caption="월별 예상 수령액" totals={savingsSeries(m, num(rate), n, tax)} />
+      )}
+
       <div className="edit-head">조건 바꿔보기</div>
       <SliderField label="월 납입액" value={monthly} onChange={setMonthly} suffix="원" min={0} max={2000000} step={10000} money />
       <SliderField label="연이율" value={rate} onChange={setRate} suffix="%" min={0} max={10} step={0.1} />
@@ -370,26 +439,7 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
       {/*
         저장 버튼 아래에 있던 결과 복사·추이 차트·실제 수익률 노트를 걷어낸 판단은 유지한다.
         답을 이미 본 사람에게 네 덩어리가 이어지면 "왜 있는지 모르겠는" 화면이 된다.
-        여기 남는 건 잠금 해제 한 줄뿐이고, 열기 전에는 버튼 하나 높이만 쓴다.
       */}
-      {!series && canShowRewarded() && (
-        <button className="bonus-cta" onClick={unlockSeries} disabled={seriesLoading}>
-          {seriesLoading ? '불러오는 중' : '광고 보고 월별 추이 열기'}
-        </button>
-      )}
-      {series && (
-        <div className="saving-series">
-          <span className="saving-series-cap">월별 예상 수령액</span>
-          <ol className="saving-series-list">
-            {savingsSeries(m, num(rate), n, tax).map((total, i) => (
-              <li key={i}>
-                <span>{i + 1}개월</span>
-                <span>{won(total)}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
     </section>
   );
 }
@@ -402,6 +452,7 @@ function GoalTab() {
 
   const need = requiredMonthly(num(goal), num(rate), num(months), tax);
   const check = savingsSimple(need, num(rate), num(months), tax);
+  const series = useRewardedUnlock();
 
   return (
     <section className="panel">
@@ -424,6 +475,23 @@ function GoalTab() {
         }
       />
 
+      {/*
+        목표 탭에도 같은 진입점을 둔다. 리워드가 안 도는 이유는 잠글 것이 없어서가
+        아니라 버튼이 화면 깊숙이 하나뿐이어서다 — 결과가 나오는 화면마다 하나씩.
+        need가 0이면 계산이 성립하지 않으므로 잠글 덤도 없다.
+      */}
+      {need > 0 && (
+        <>
+          <RewardedCta state={series} label="광고 보고 월별 적립 추이 열기" />
+          {series.open && (
+            <SeriesList
+              caption="월별 적립 추이"
+              totals={savingsSeries(need, num(rate), Math.round(num(months)), tax)}
+            />
+          )}
+        </>
+      )}
+
       <div className="edit-head">조건 바꿔보기</div>
       <SliderField label="목표 금액" value={goal} onChange={setGoal} suffix="원" min={0} max={100000000} step={1000000} money />
       <SliderField label="기간" value={months} onChange={setMonths} suffix="개월" min={1} max={60} step={1} />
@@ -442,6 +510,8 @@ function DepositTab() {
   const [tax, setTax] = useState<TaxMode>('general');
 
   const r = depositResult(num(principal), num(rate), num(months), compound, tax);
+  const series = useRewardedUnlock();
+  const depositMonths = Math.round(num(months));
 
   return (
     <section className="panel">
@@ -455,6 +525,22 @@ function DepositTab() {
           ['세후 이자', won(r.netInterest)],
         ]}
       />
+
+      {/* 예금도 같은 자리 — 잠그는 건 월별 평가액이라는 덤이고 만기액은 이미 위에 있다 */}
+      {depositMonths > 0 && (
+        <>
+          <RewardedCta state={series} label="광고 보고 월별 평가액 열기" />
+          {series.open && (
+            <SeriesList
+              caption="월별 평가액"
+              totals={Array.from(
+                { length: depositMonths },
+                (_, i) => depositResult(num(principal), num(rate), i + 1, compound, tax).total
+              )}
+            />
+          )}
+        </>
+      )}
 
       <div className="edit-head">조건 바꿔보기</div>
       <SliderField label="맡길 목돈" value={principal} onChange={setPrincipal} suffix="원" min={0} max={100000000} step={1000000} money />
@@ -486,26 +572,9 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
   const [rate, setRate] = useState('3.5');
   const [months, setMonths] = useState('12');
   const [start, setStart] = useState(todayISO());
-  const [series, setSeries] = useState(false);
-  const [seriesLoading, setSeriesLoading] = useState(false);
+  const series = useRewardedUnlock();
 
   const update = onChange;
-
-  /*
-    리워드 광고 진입점.
-
-    계산 탭의 저장 버튼 아래에 있던 리워드 CTA는 화면을 정리하면서 걷어냈고,
-    그 뒤로 리워드 노출이 0이 됐다(지면 eCPM 35,450원, 30일 무노출이면 지면 삭제).
-    되돌리는 대신 '내 적금' 탭에 둔다 — 여기 오는 사람은 이미 저장을 마쳐서
-    목적을 달성한 상태라 광고가 흐름을 끊지 않는다.
-
-    잠그는 건 월별 추이라는 **덤**이다. 기존에 보이던 값은 하나도 가리지 않는다.
-  */
-  const unlockSeries = () => {
-    if (series || seriesLoading) return;
-    setSeriesLoading(true);
-    showRewarded({ onReward: () => setSeries(true), onClose: () => setSeriesLoading(false) });
-  };
 
   const add = () => {
     if (num(monthly) === 0 || num(months) === 0) return;
@@ -519,6 +588,12 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
     };
     update([item, ...items]);
     setName('');
+    /*
+      저장 완료는 사용자가 하려던 일을 끝낸 지점이다 — 계산 탭의 저장과 같은 취급.
+      전에는 이 탭에서 저장한 사람은 탭을 다시 옮기지 않는 한 전면 전환에 한 번도
+      닿지 않았다. 끝난 동작이라 무엇도 가리지 않고 화면에도 아무것도 늘지 않는다.
+    */
+    bumpInterstitial(1);
   };
 
   return (
@@ -552,84 +627,78 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
       {items.length === 0 ? (
         <p className="empty">저장한 적금이 없어요. 위에서 첫 적금을 등록해 보세요.</p>
       ) : (
-        <ul className="saving-list">
-          {items.map((it) => {
-            const end = maturityDate(it.startDate, it.months);
-            const d = dDay(end);
-            // 저장 당시 고른 과세방식으로 계산해야 방금 본 금액과 일치한다. 구 스키마는 일반과세로 폴백.
-            const mode = it.taxMode ?? 'general';
-            const res = savingsSimple(it.monthly, it.ratePct, it.months, mode);
-            const done = monthsElapsed(it.startDate, it.months);
-            const left = Math.max(it.months - done, 0);
-            const ratio = progressRatio(it.startDate, it.months);
-            const pct = Math.round(ratio * 100);
-            const paid = savingsSimple(it.monthly, it.ratePct, done, mode);
-            return (
-              <li key={it.id} className="saving-item">
-                <div className="saving-head">
-                  <span className="saving-name">{it.name}</span>
-                  <span className={`dday${d < 0 ? ' done' : ''}`}>{d < 0 ? '만기 지남' : d === 0 ? 'D-day' : `D-${d}`}</span>
-                </div>
-                <div className="progress">
-                  <div className="progress-bar">
-                    <span className="progress-fill" style={{ width: `${pct}%` }} />
+        <>
+          {/*
+            목록 **위**에 둔다. 전에는 패널 맨 끝, 저장 항목 전부와 삭제 버튼을 지난
+            자리에 있었다. 잠금을 여는 사람은 목록을 이미 보고 있는 사람인데
+            그 사람에게조차 안 보이는 위치였다.
+          */}
+          <RewardedCta state={series} label="광고 보고 월별 추이 열기" />
+          <ul className="saving-list">
+            {items.map((it) => {
+              const end = maturityDate(it.startDate, it.months);
+              const d = dDay(end);
+              // 저장 당시 고른 과세방식으로 계산해야 방금 본 금액과 일치한다. 구 스키마는 일반과세로 폴백.
+              const mode = it.taxMode ?? 'general';
+              const res = savingsSimple(it.monthly, it.ratePct, it.months, mode);
+              const done = monthsElapsed(it.startDate, it.months);
+              const left = Math.max(it.months - done, 0);
+              const ratio = progressRatio(it.startDate, it.months);
+              const pct = Math.round(ratio * 100);
+              const paid = savingsSimple(it.monthly, it.ratePct, done, mode);
+              return (
+                <li key={it.id} className="saving-item">
+                  <div className="saving-head">
+                    <span className="saving-name">{it.name}</span>
+                    <span className={`dday${d < 0 ? ' done' : ''}`}>{d < 0 ? '만기 지남' : d === 0 ? 'D-day' : `D-${d}`}</span>
                   </div>
-                  <div className="progress-meta">
-                    <span>
-                      {done}/{it.months}개월 납입 · {pct}% 진행
-                    </span>
-                    <span>{left === 0 ? '만기 도달' : `${left}개월 남음`}</span>
+                  <div className="progress">
+                    <div className="progress-bar">
+                      <span className="progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="progress-meta">
+                      <span>
+                        {done}/{it.months}개월 납입 · {pct}% 진행
+                      </span>
+                      <span>{left === 0 ? '만기 도달' : `${left}개월 남음`}</span>
+                    </div>
                   </div>
-                </div>
-                <div className="saving-meta">지금까지 납입 원금 {won(paid.principal)}</div>
-                <div className="saving-meta">
-                  월 {won(it.monthly)} · 연 {it.ratePct}% · {it.months}개월 · 만기 {end}
-                </div>
-                <div className="saving-rows">
-                  <div className="saving-row">
-                    <span>총 납입 원금</span>
-                    <span>{won(res.principal)}</span>
+                  <div className="saving-meta">지금까지 납입 원금 {won(paid.principal)}</div>
+                  <div className="saving-meta">
+                    월 {won(it.monthly)} · 연 {it.ratePct}% · {it.months}개월 · 만기 {end}
                   </div>
-                  <div className="saving-row">
-                    <span>세전 이자</span>
-                    <span>{won(res.interest)}</span>
+                  <div className="saving-rows">
+                    <div className="saving-row">
+                      <span>총 납입 원금</span>
+                      <span>{won(res.principal)}</span>
+                    </div>
+                    <div className="saving-row">
+                      <span>세전 이자</span>
+                      <span>{won(res.interest)}</span>
+                    </div>
+                    <div className="saving-row">
+                      <span>{mode === 'general' ? '이자소득세 15.4%' : mode === 'exempt' ? '비과세' : '세전'}</span>
+                      <span>-{won(res.tax)}</span>
+                    </div>
+                    <div className="saving-row strong">
+                      <span>만기 예상 수령액</span>
+                      <span>{won(res.total)}</span>
+                    </div>
                   </div>
-                  <div className="saving-row">
-                    <span>{mode === 'general' ? '이자소득세 15.4%' : mode === 'exempt' ? '비과세' : '세전'}</span>
-                    <span>-{won(res.tax)}</span>
-                  </div>
-                  <div className="saving-row strong">
-                    <span>만기 예상 수령액</span>
-                    <span>{won(res.total)}</span>
-                  </div>
-                </div>
-                {series && (
-                  <div className="saving-series">
-                    <span className="saving-series-cap">월별 예상 수령액</span>
-                    <ol className="saving-series-list">
-                      {savingsSeries(it.monthly, it.ratePct, it.months, mode).map((total, i) => (
-                        <li key={i}>
-                          <span>{i + 1}개월</span>
-                          <span>{won(total)}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-                <button className="btn-del" onClick={() => update(items.filter((x) => x.id !== it.id))}>
-                  삭제
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {/* 토스 앱 밖에서는 canShowRewarded()가 false라 버튼 자체가 안 보인다 */}
-      {items.length > 0 && !series && canShowRewarded() && (
-        <button className="bonus-cta" onClick={unlockSeries} disabled={seriesLoading}>
-          {seriesLoading ? '불러오는 중' : '광고 보고 월별 추이 열기'}
-        </button>
+                  {series.open && (
+                    <SeriesList
+                      caption="월별 예상 수령액"
+                      totals={savingsSeries(it.monthly, it.ratePct, it.months, mode)}
+                    />
+                  )}
+                  <button className="btn-del" onClick={() => update(items.filter((x) => x.id !== it.id))}>
+                    삭제
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </section>
   );
@@ -702,7 +771,20 @@ export function App() {
         <h1 className="hdr-title">적금 메이트</h1>
       </header>
 
-      <ReturnStrip items={savings} onOpen={() => setTab('내 적금')} />
+      {/*
+        재방문 요약 줄도 전환이다 — 사용자가 눌러서 화면이 바뀐다.
+        재방문자는 탭을 만지지 않고 이 줄만 눌러 목록으로 가는 경우가 많아서,
+        여기를 안 세면 그 세션은 전면 전환에 한 번도 닿지 않는다.
+        이미 '내 적금'에 있으면 화면이 안 바뀌므로 전환이 아니다.
+      */}
+      <ReturnStrip
+        items={savings}
+        onOpen={() => {
+          if (tab === '내 적금') return;
+          setTab('내 적금');
+          bumpInterstitial(1);
+        }}
+      />
 
       {/*
         전면광고는 여기서 센다 — 사용자가 탭을 눌러 화면을 바꾸는 순간이

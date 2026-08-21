@@ -18,16 +18,33 @@ function evType(e: unknown): string {
  * 토스 앱 밖/구버전에서는 isSupported()가 동기로 throw하므로 try/catch로 감싼다.
  * false면 잠금 UI 자체를 그리지 않고 콘텐츠를 바로 연다(fail-open).
  */
+/**
+ * 한 번 true가 나오면 그대로 기억한다(false는 기억하지 않는다).
+ *
+ * 왜: 이제 이 함수는 네 탭의 결과 카드 아래에서 렌더마다 불린다. 슬라이더는
+ * onChange를 픽셀마다 부르므로 드래그 한 번이 브릿지 호출 수백 번이 된다.
+ * 반대로 false를 캐싱하면 브릿지가 아직 안 붙은 첫 렌더 한 번 때문에 진입점이
+ * 그 세션 내내 사라진다 — 이 앱이 겪은 게 정확히 "버튼이 안 보인다"였다.
+ * 그래서 성공만 굳히고 실패는 매번 다시 물어본다.
+ */
+let supportedOnce = false;
+
 export function canShowRewarded(): boolean {
+  if (supportedOnce) return true;
   if (!REWARDED_AD_ID) return false;
   try {
-    return (
+    supportedOnce =
       GoogleAdMob.loadAppsInTossAdMob.isSupported() === true &&
-      GoogleAdMob.showAppsInTossAdMob.isSupported() === true
-    );
+      GoogleAdMob.showAppsInTossAdMob.isSupported() === true;
+    return supportedOnce;
   } catch {
     return false;
   }
+}
+
+/** 테스트용 — 지원 여부 캐시를 비운다. */
+export function __resetRewarded(): void {
+  supportedOnce = false;
 }
 
 export interface RewardedCallbacks {

@@ -23,6 +23,30 @@ const SESSION_CAP = 1;
  */
 const MIN_MS_IN_SESSION = 8_000;
 
+/**
+ * 로드 콜백이 끝내 안 올 때 loading 플래그를 풀어 주는 감시 타이머.
+ *
+ * 왜 필요한가: loading은 onEvent('loaded')나 onError가 와야 false가 됐다. 네이티브가
+ * 둘 중 아무것도 부르지 않으면(미니앱을 백그라운드로 내렸다 오는 경우 등) loading이
+ * 영원히 true로 남고, 그 뒤로는 preloadInterstitial도 play()의 재요청도 전부
+ * 첫 줄에서 튕겨 나간다 — **그 세션은 조용히 전면광고 0회로 끝난다.**
+ * 실패를 실패로 확정지어야 다음 시도가 가능하다.
+ */
+const LOAD_TIMEOUT_MS = 12_000;
+
+/**
+ * 노필(no fill) 직후 한 번만 다시 받아 본다.
+ *
+ * 로드 실패는 인벤이 없다는 뜻이지 이 세션이 끝났다는 뜻이 아니다. 전에는 실패하면
+ * 다음 **액션**이 올 때까지 아무도 다시 받지 않았는데, 이 앱 세션은 20~24초라
+ * 그 액션이 세션 안에 한 번뿐인 경우가 많다. 액션을 기다리지 않고 스스로 한 번 더
+ * 받아 두면 그 한 번의 전환이 빈손으로 지나가지 않는다.
+ * (자동으로 **띄우는** 게 아니라 자동으로 **받아 두는** 것이다 — 화면에는 아무 일도 없다.)
+ */
+export const RELOAD_DELAY_MS = 3_000;
+/** 자동 재시도는 딱 한 번. 무한 재요청은 어뷰징 판정 대상이다. */
+const MAX_LOAD_ATTEMPTS = 2;
+
 let sessionStartedAt = Date.now();
 let shownCount = 0;
 let actionCount = 0;
@@ -30,6 +54,27 @@ let actionCount = 0;
 let ready = false;
 /** 로드 요청을 보내 놓고 응답을 기다리는 중인가(중복 요청 방지). */
 let loading = false;
+/** 이 세션에서 로드를 몇 번 시도했는가 — 자동 재시도 상한용. */
+let loadAttempts = 0;
+let loadWatchdog: ReturnType<typeof setTimeout> | undefined;
+let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** 로드 대기 상태를 확정지어 다음 요청이 가능하게 만든다. */
+function settleLoading(): void {
+  loading = false;
+  if (loadWatchdog !== undefined) {
+    clearTimeout(loadWatchdog);
+    loadWatchdog = undefined;
+  }
+}
+
+function scheduleReload(): void {
+  if (loadAttempts >= MAX_LOAD_ATTEMPTS || reloadTimer !== undefined) return;
+  reloadTimer = setTimeout(() => {
+    reloadTimer = undefined;
+    preloadInterstitial();
+  }, RELOAD_DELAY_MS);
+}
 
 /**
  * 광고를 미리 받아 둔다. 화면 진입 시점에 부른다.
@@ -42,22 +87,29 @@ let loading = false;
 export function preloadInterstitial(): void {
   if (!FS_AD_ID || ready || loading || shownCount >= SESSION_CAP) return;
   loading = true;
+  loadAttempts++;
+  loadWatchdog = setTimeout(() => {
+    loadWatchdog = undefined;
+    loading = false;
+  }, LOAD_TIMEOUT_MS);
   try {
     loadFullScreenAd({
       options: { adGroupId: FS_AD_ID },
       onEvent: (e) => {
         if (e.type === 'loaded') {
           ready = true;
-          loading = false;
+          settleLoading();
         }
       },
       onError: (err) => {
-        loading = false;
+        settleLoading();
+        scheduleReload();
         console.error(err);
       },
     });
   } catch (err) {
-    loading = false;
+    settleLoading();
+    scheduleReload();
     console.error(err);
   }
 }
@@ -132,6 +184,11 @@ export function __resetInterstitial(): void {
   actionCount = 0;
   ready = false;
   loading = false;
+  loadAttempts = 0;
+  if (loadWatchdog !== undefined) clearTimeout(loadWatchdog);
+  loadWatchdog = undefined;
+  if (reloadTimer !== undefined) clearTimeout(reloadTimer);
+  reloadTimer = undefined;
   if (settleTimer !== undefined) clearTimeout(settleTimer);
   settleTimer = undefined;
 }

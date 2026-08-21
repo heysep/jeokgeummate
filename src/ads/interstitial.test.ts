@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { __resetInterstitial, bumpInterstitialSettled, preloadInterstitial } from './interstitial';
+import {
+  RELOAD_DELAY_MS,
+  __resetInterstitial,
+  bumpInterstitialSettled,
+  preloadInterstitial,
+} from './interstitial';
 
 /**
  * 여기서 지키려는 것은 세 가지다.
@@ -16,6 +21,8 @@ let loads = 0;
 let shows = 0;
 /** 켜면 로드가 실패한다(인벤 없음 상황 재현). */
 let failLoad = false;
+/** 켜면 네이티브가 onEvent도 onError도 부르지 않는다(응답이 영영 안 오는 상황 재현). */
+let silentLoad = false;
 
 vi.mock('@apps-in-toss/web-framework', () => ({
   loadFullScreenAd: ({
@@ -26,6 +33,7 @@ vi.mock('@apps-in-toss/web-framework', () => ({
     onError?: (e: unknown) => void;
   }) => {
     loads++;
+    if (silentLoad) return;
     if (failLoad) onError?.(new Error('no fill'));
     else onEvent?.({ type: 'loaded' });
   },
@@ -39,6 +47,7 @@ beforeEach(() => {
   loads = 0;
   shows = 0;
   failLoad = false;
+  silentLoad = false;
   __resetInterstitial();
 });
 afterEach(() => {
@@ -169,6 +178,63 @@ describe('사전 로딩', () => {
     preloadInterstitial();
     bumpInterstitialSettled(1);
     vi.advanceTimersByTime(1000);
+    expect(shows).toBe(1);
+  });
+
+  it('응답이 영영 안 와도 그 세션이 통째로 막히지 않는다', () => {
+    /*
+      loading 플래그는 onEvent/onError가 와야 풀렸다. 네이티브가 둘 다 안 부르면
+      플래그가 true로 굳어 preloadInterstitial도 play()의 재요청도 전부 첫 줄에서
+      튕겨 나갔다 — 그 세션은 조용히 0회로 끝난다. 감시 타이머가 이걸 끊는다.
+    */
+    silentLoad = true;
+    preloadInterstitial();
+    expect(loads).toBe(1);
+
+    // 감시 타이머 전에는 중복 요청을 막는 동작 그대로다
+    vi.advanceTimersByTime(11_000);
+    preloadInterstitial();
+    expect(loads).toBe(1);
+
+    // 감시 타이머가 지나면 다시 받아 볼 수 있다
+    vi.advanceTimersByTime(2_000);
+    silentLoad = false;
+    preloadInterstitial();
+    expect(loads).toBe(2);
+
+    passEntryGuard();
+    bumpInterstitialSettled(1);
+    vi.advanceTimersByTime(1000);
+    expect(shows).toBe(1);
+  });
+
+  it('노필이면 액션을 기다리지 않고 스스로 한 번 더 받아 본다', () => {
+    failLoad = true;
+    preloadInterstitial();
+    expect(loads).toBe(1);
+
+    // 자동 재시도는 잠시 뒤 한 번
+    vi.advanceTimersByTime(RELOAD_DELAY_MS);
+    expect(loads).toBe(2);
+
+    // 그리고 딱 한 번뿐이다 — 무한 재요청은 어뷰징 판정 대상이다
+    vi.advanceTimersByTime(60_000);
+    expect(loads).toBe(2);
+    expect(shows).toBe(0);
+  });
+
+  it('자동 재시도로 받아 둔 광고는 첫 전환에서 바로 뜬다', () => {
+    failLoad = true;
+    preloadInterstitial();
+    failLoad = false;
+    vi.advanceTimersByTime(RELOAD_DELAY_MS); // 재시도가 인벤을 받아 온다
+    expect(loads).toBe(2);
+
+    passEntryGuard();
+    bumpInterstitialSettled(1);
+    vi.advanceTimersByTime(1000);
+    // 전환 시점에는 새로 로드하지 않았다 — 재시도로 손에 든 것을 띄웠다
+    expect(loads).toBe(2);
     expect(shows).toBe(1);
   });
 });
