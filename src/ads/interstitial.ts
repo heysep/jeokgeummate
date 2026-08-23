@@ -32,6 +32,30 @@ let ready = false;
 let loading = false;
 
 /**
+ * 한 세션에서 로드를 몇 번까지 시도할 것인가.
+ *
+ * 왜 필요한가: `play()` 는 준비가 안 됐으면 `preloadInterstitial()` 을 걸고 false 를
+ * 돌려준다. 그런데 세션 캡(`shownCount`)은 **실제로 띄운 뒤에만** 깎이므로, 로드가
+ * 계속 실패하면 액션마다 새 요청이 나가고 아무도 그것을 멈추지 않는다.
+ *
+ * 2026-08-22 실측: 요청 201건에 노출 33건(체결률 0.19). 08-19 에는 요청 86건에
+ * 노출 74건(0.94)이었으므로 트래픽이 아니라 재시도가 늘어난 것이다.
+ * 요청:노출이 6:1 인 상태는 콘솔 기준 어뷰징 판정 형태이고, LEVEL_2 면
+ * 그 미니앱의 광고 서빙 전체가 30일 정지된다.
+ *
+ * **절대 횟수가 아니라 속도를 묶는다.** 처음에 3회로 하드캡을 걸었더니, 앞의 세 번이
+ * 실패한 세션은 인벤토리가 돌아와도 영영 광고를 못 보게 됐다(테스트가 잡았다).
+ * 어뷰징 판정이 보는 것도 절대 횟수가 아니라 요청 대비 노출 비율이므로,
+ * 연속 3회를 쓰면 쿨다운을 두고 그 뒤에 예산을 되돌린다.
+ *
+ * 로드가 성공하면 파이프라인이 살아 있다는 뜻이므로 즉시 되돌린다.
+ */
+const MAX_LOAD_ATTEMPTS = 3;
+const LOAD_COOLDOWN_MS = 60_000;
+let loadAttempts = 0;
+let lastAttemptAt = 0;
+
+/**
  * 광고를 미리 받아 둔다. 화면 진입 시점에 부른다.
  *
  * 왜 필요한가: 전에는 전환이 일어난 **그 순간** 로드를 시작하고 'loaded'가 오면
@@ -41,6 +65,12 @@ let loading = false;
  */
 export function preloadInterstitial(): void {
   if (!FS_AD_ID || ready || loading || shownCount >= SESSION_CAP) return;
+  if (loadAttempts >= MAX_LOAD_ATTEMPTS) {
+    if (Date.now() - lastAttemptAt < LOAD_COOLDOWN_MS) return;
+    loadAttempts = 0; // 쿨다운을 넘겼으니 다시 세 번을 준다
+  }
+  loadAttempts++;
+  lastAttemptAt = Date.now();
   loading = true;
   try {
     loadFullScreenAd({
@@ -49,6 +79,8 @@ export function preloadInterstitial(): void {
         if (e.type === 'loaded') {
           ready = true;
           loading = false;
+          // 파이프라인이 살아 있음이 확인됐으니 다음 사이클을 위해 예산을 되돌린다.
+          loadAttempts = 0;
         }
       },
       onError: (err) => {
@@ -132,6 +164,8 @@ export function __resetInterstitial(): void {
   actionCount = 0;
   ready = false;
   loading = false;
+  loadAttempts = 0;
+  lastAttemptAt = 0;
   if (settleTimer !== undefined) clearTimeout(settleTimer);
   settleTimer = undefined;
 }

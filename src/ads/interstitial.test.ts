@@ -171,4 +171,52 @@ describe('사전 로딩', () => {
     vi.advanceTimersByTime(1000);
     expect(shows).toBe(1);
   });
+
+  /**
+   * 2026-08-22 실측 회귀: 요청 201건에 노출 33건(체결률 0.19).
+   * 08-19 에는 86건에 74건(0.94)이었으니 트래픽이 아니라 재시도가 늘어난 것이다.
+   *
+   * 원인은 세션 캡이 **실제로 띄운 뒤에만** 깎인다는 것이다. 로드가 계속 실패하면
+   * 액션마다 play() → preloadInterstitial() 로 새 요청이 나가고 아무도 안 멈춘다.
+   * 요청:노출 6:1 은 콘솔 기준 어뷰징 판정 형태이고 LEVEL_2 면 30일 광고 정지다.
+   */
+  it('인벤이 계속 없어도 요청이 폭주하지 않는다', () => {
+    failLoad = true;
+    passEntryGuard();
+
+    // 사용자가 한 세션에서 20번 조작해도
+    for (let i = 0; i < 20; i++) {
+      bumpInterstitialSettled(1);
+      vi.advanceTimersByTime(1000);
+    }
+
+    expect(shows).toBe(0);
+    // 요청은 상한(3)에서 멈춘다. 예전에는 20번 다 나갔다.
+    expect(loads).toBeLessThanOrEqual(3);
+  });
+
+  /**
+   * 하드캡으로 만들었다가 이 테스트에 걸렸다 — 앞의 세 번이 실패한 세션은
+   * 인벤토리가 돌아와도 영영 광고를 못 봤다. 그래서 횟수가 아니라 속도를 묶는다.
+   */
+  it('쿨다운이 지나면 재시도 예산이 돌아온다 — 세션이 영구히 잠기지 않는다', () => {
+    failLoad = true;
+    passEntryGuard();
+    for (let i = 0; i < 5; i++) {
+      bumpInterstitialSettled(1);
+      vi.advanceTimersByTime(1000);
+    }
+    const spent = loads;
+    expect(spent).toBeLessThanOrEqual(3);
+
+    // 쿨다운 전에는 더 나가지 않는다
+    preloadInterstitial();
+    expect(loads).toBe(spent);
+
+    // 쿨다운을 넘기고 인벤이 돌아오면 다시 받아 둘 수 있다
+    vi.advanceTimersByTime(60_000);
+    failLoad = false;
+    preloadInterstitial();
+    expect(loads).toBe(spent + 1);
+  });
 });
