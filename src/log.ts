@@ -5,7 +5,8 @@ import { Analytics } from '@apps-in-toss/web-framework';
  *
  *   - result_view (screen) 계산 결과나 내 적금 첫 화면을 봤다 (tab: savings | goal | deposit | home)
  *   - save_done   (click)  적금을 저장했다 (from: calc | my)
- *   - reward_open (click)  보상형으로 덤을 열었다 (kind: early | tax | early_home | series)
+ *   - reward_open (click)  보상형으로 덤을 열었다 (kind: early | tax | early_home | series, via: ad | direct)
+ *                          via=ad 에는 광고 로드·노출 실패로 fail-open 된 경우도 섞여 있다(series 는 via 없음)
  *   - pay_check   (click)  이번 달 납입 체크를 눌렀다 (checked: true | false)
  *
  * 토스 앱 밖에서는 브리지가 없어 실패한다 — 전부 흡수한다. 금액 원본은 넣지 않는다.

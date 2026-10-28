@@ -279,17 +279,26 @@ function AdBadge() {
  * 토스 앱 밖·구버전처럼 광고를 띄울 수 없으면 「광고 보고」 없이 바로 연다.
  * 광고 로드·노출이 실패해도 showRewarded 가 보상을 열어 준다(fail-open).
  */
-function RewardCta({ label, preview, onOpen }: { label: string; preview: string; onOpen: () => void }) {
+function RewardCta({
+  label,
+  preview,
+  onOpen,
+}: {
+  label: string;
+  preview: string;
+  /** via: 'direct' 는 광고 미지원이라 바로 연 경우. 'ad' 는 광고 경로(실패 시 fail-open 포함) */
+  onOpen: (via: 'ad' | 'direct') => void;
+}) {
   const [loading, setLoading] = useState(false);
   const ad = canShowRewarded();
   const click = () => {
     if (loading) return;
     if (!ad) {
-      onOpen();
+      onOpen('direct');
       return;
     }
     setLoading(true);
-    showRewarded({ onReward: onOpen, onClose: () => setLoading(false) });
+    showRewarded({ onReward: () => onOpen('ad'), onClose: () => setLoading(false) });
   };
   return (
     <div className="next-item">
@@ -410,7 +419,7 @@ function SavingsTab({
 }: {
   onSave: (item: SavedSaving) => void;
   unlocked: Unlocked;
-  onUnlock: (k: RewardKind) => void;
+  onUnlock: (k: RewardKind, via: 'ad' | 'direct') => void;
 }) {
   useEffect(() => {
     logScreen('result_view', { tab: 'savings' });
@@ -531,7 +540,7 @@ function SavingsTab({
             <RewardCta
               label="중도해지하면 얼마인지 보기"
               preview="중간에 깨면 얼마를 받는지, 내 상품의 중도해지이율로 계산해 드려요."
-              onOpen={() => onUnlock('early')}
+              onOpen={(via) => onUnlock('early', via)}
             />
           )}
           {unlocked.tax ? (
@@ -540,7 +549,7 @@ function SavingsTab({
             <RewardCta
               label="세후·비과세 비교 보기"
               preview="일반과세와 비과세일 때 만기에 받는 돈을 나란히 놓고 차이를 보여드려요."
-              onOpen={() => onUnlock('tax')}
+              onOpen={(via) => onUnlock('tax', via)}
             />
           )}
         </div>
@@ -688,7 +697,7 @@ function todayISO(): string {
   가장 먼저 만기가 오는 적금 하나를 크게 둔다 — 만기 D-day, 지금까지 넣은 돈, 만기 예상액,
   그리고 매달 다시 열 이유가 되는 「이번 달 납입 체크」. 체크는 기기에 저장되고 달이 바뀌면 풀린다.
 */
-function HomeCard({ items, unlocked, onUnlock }: { items: SavedSaving[]; unlocked: Unlocked; onUnlock: (k: RewardKind) => void }) {
+function HomeCard({ items, unlocked, onUnlock }: { items: SavedSaving[]; unlocked: Unlocked; onUnlock: (k: RewardKind, via: 'ad' | 'direct') => void }) {
   const [checks, setChecks] = useState<PayCheckMap>(loadPayChecks);
   const pick = pickHomeSaving(items);
   useEffect(() => {
@@ -734,15 +743,17 @@ function HomeCard({ items, unlocked, onUnlock }: { items: SavedSaving[]; unlocke
           <span>{checked ? `${month}월 납입 완료` : `${month}월 납입했으면 체크하기`}</span>
         </button>
       )}
+      {/* 만기 당일(done === months)에는 「해지」가 아니라 만기라 계산할 게 없다 — 광고만 보고 빈손이 되지 않게 숨긴다 */}
       {!matured &&
         done >= 1 &&
+        done < it.months &&
         (unlocked.early_home ? (
           <EarlyPanel monthly={it.monthly} months={it.months} tax={mode} fullNetInterest={full.netInterest} fixedPaid={done} />
         ) : (
           <RewardCta
             label="지금 해지하면 얼마인지 보기"
             preview={`지금까지 ${done}개월 넣은 이 적금을 오늘 깨면 얼마를 받는지 계산해 드려요.`}
-            onOpen={() => onUnlock('early_home')}
+            onOpen={(via) => onUnlock('early_home', via)}
           />
         ))}
     </div>
@@ -758,7 +769,7 @@ function MyTab({
   items: SavedSaving[];
   onChange: (next: SavedSaving[]) => void;
   unlocked: Unlocked;
-  onUnlock: (k: RewardKind) => void;
+  onUnlock: (k: RewardKind, via: 'ad' | 'direct') => void;
 }) {
   const [name, setName] = useState('');
   const [monthly, setMonthly] = useState('300000');
@@ -965,9 +976,9 @@ export function App() {
     preloadInterstitial();
   }, []);
   const [unlocked, setUnlocked] = useState<Unlocked>({});
-  const unlock = (k: RewardKind) => {
+  const unlock = (k: RewardKind, via: 'ad' | 'direct') => {
     setUnlocked((u) => ({ ...u, [k]: true }));
-    logClick('reward_open', { kind: k });
+    logClick('reward_open', { kind: k, via });
   };
   const updateSavings = (next: SavedSaving[]) => {
     setSavings(next);
