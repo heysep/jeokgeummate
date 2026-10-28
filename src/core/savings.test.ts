@@ -160,3 +160,35 @@ describe('실효수익률·진행률', () => {
     expect(savingsSeries(300000, 3.5, 0, 'general')).toEqual([]);
   });
 });
+
+import { earlyTermination, taxComparison } from './savings';
+
+describe('중도해지 예상', () => {
+  it('월 30만·중도해지이율 1%·6개월 해지 = 원금 180만 + 이자 5,250원, 세후 4,441원', () => {
+    // 300000 × 0.01/12 × 6×7/2 = 5,250 / 세금 round(5250×0.154)=809 → 세후 4,441
+    const r = earlyTermination(300000, 1, 6, 'general');
+    expect(r).not.toBeNull();
+    expect(r!.principal).toBe(1800000);
+    expect(r!.interest).toBe(5250);
+    expect(r!.tax).toBe(809);
+    expect(r!.total).toBe(1804441);
+  });
+  it('이율을 안 넣었거나(0) 해지 개월이 1 미만이면 결과를 만들지 않는다', () => {
+    expect(earlyTermination(300000, 0, 6, 'general')).toBeNull();
+    expect(earlyTermination(300000, 1, 0, 'general')).toBeNull();
+    expect(earlyTermination(0, 1, 6, 'general')).toBeNull();
+    expect(earlyTermination(300000, Number.NaN, 6, 'general')).toBeNull();
+  });
+});
+
+describe('과세 방식 비교', () => {
+  it('월 30만·3.5%·12개월: 일반과세 3,657,739원, 비과세 3,668,250원', () => {
+    // 이자 300000 × 0.035/12 × 78 = 68,250 / 세금 round(68250×0.154)=10,511
+    const [g, e] = taxComparison(300000, 3.5, 12);
+    expect(g.mode).toBe('general');
+    expect(g.result.total).toBe(3600000 + 68250 - 10511);
+    expect(e.mode).toBe('exempt');
+    expect(e.result.total).toBe(3668250);
+    expect(e.result.total - g.result.total).toBe(10511);
+  });
+});

@@ -5,10 +5,14 @@ import { bumpInterstitial, preloadInterstitial } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { CrossPromo } from './components/CrossPromo';
 import { PushOptIn } from './components/PushOptIn';
+import { pickHomeSaving } from './core/home';
+import { isPaidThisMonth, loadPayChecks, savePayChecks, togglePaid, type PayCheckMap } from './core/paycheck';
 import {
   compoundSavingsInterest,
   dDay,
   depositResult,
+  earlyTermination,
+  taxComparison,
   maturityDate,
   monthsElapsed,
   progressRatio,
@@ -25,6 +29,7 @@ import {
   saveSavings,
   type SavedSaving,
 } from './core/storage';
+import { logClick, logScreen } from './log';
 
 const TABS = ['적금', '목표', '예금', '내 적금'] as const;
 type Tab = (typeof TABS)[number];
@@ -251,7 +256,165 @@ function ResultCard({ title, rows, big }: { title: string; rows: [string, string
   );
 }
 
-function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
+/*
+  보상형 「다음 한 걸음」.
+
+  10월 보상형은 12회(노출/유저 0.014)였다. 진입점이 저장 버튼 아래 「월별 추이」 하나라
+  결과를 본 사람의 다음 질문에 답하지 못했다. 만기 수령액을 본 사람이 다음에 묻는 건
+  「중간에 깨면 얼마냐」, 「비과세면 얼마냐」다 — 그 판단을 돕는 덤만 잠근다.
+  만기 수령액·세금·월복리 비교 등 이미 보이던 값은 하나도 잠그지 않는다.
+
+  잠금 해제는 App 이 세션 동안 들고 있다. 탭 컴포넌트에 두면 탭을 옮길 때 다시 잠겨
+  같은 덤에 광고를 두 번 보게 된다(추천 기준 「추가 광고는 더 자세한 정보일 때만」 위반 형태).
+*/
+type RewardKind = 'early' | 'tax' | 'early_home';
+type Unlocked = Partial<Record<RewardKind, boolean>>;
+
+function AdBadge() {
+  return <span className="ad-badge">AD</span>;
+}
+
+/**
+ * 보상형 버튼. 위에 무엇이 열리는지 한 줄을 먼저 보여준다.
+ * 토스 앱 밖·구버전처럼 광고를 띄울 수 없으면 「광고 보고」 없이 바로 연다.
+ * 광고 로드·노출이 실패해도 showRewarded 가 보상을 열어 준다(fail-open).
+ */
+function RewardCta({ label, preview, onOpen }: { label: string; preview: string; onOpen: () => void }) {
+  const [loading, setLoading] = useState(false);
+  const ad = canShowRewarded();
+  const click = () => {
+    if (loading) return;
+    if (!ad) {
+      onOpen();
+      return;
+    }
+    setLoading(true);
+    showRewarded({ onReward: onOpen, onClose: () => setLoading(false) });
+  };
+  return (
+    <div className="next-item">
+      <p className="next-preview">{preview}</p>
+      <button className="bonus-cta reward-cta" onClick={click} disabled={loading}>
+        {ad && <AdBadge />}
+        <span>{loading ? '불러오는 중' : ad ? `광고 보고 ${label}` : label}</span>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 중도해지 예상. 중도해지이율은 은행·상품·해지 시점마다 달라 앱이 알 수 없다.
+ * 이율 칸은 비워 두고, 사용자가 넣기 전에는 금액을 보여주지 않는다.
+ * fixedPaid 가 있으면(내 적금) 지금까지 납입한 개월 수로 고정한다.
+ */
+function EarlyPanel({
+  monthly,
+  months,
+  tax,
+  fullNetInterest,
+  fixedPaid,
+}: {
+  monthly: number;
+  months: number;
+  tax: TaxMode;
+  fullNetInterest: number;
+  fixedPaid?: number;
+}) {
+  const [rate, setRate] = useState('');
+  const [paid, setPaid] = useState('');
+  const k = fixedPaid ?? Math.round(num(paid));
+  const beforeMaturity = k >= 1 && k < months;
+  const r = beforeMaturity ? earlyTermination(monthly, num(rate), k, tax) : null;
+  return (
+    <div className="next-panel">
+      <span className="next-panel-title">중도해지하면 받는 돈</span>
+      {fixedPaid === undefined ? (
+        <div className="grid2">
+          <Field label="몇 개월째 해지" value={paid} onChange={setPaid} suffix="개월" />
+          <Field label="중도해지 연 이율" value={rate} onChange={setRate} suffix="%" />
+        </div>
+      ) : (
+        <>
+          <span className="next-panel-sub">지금까지 {fixedPaid}개월 납입한 기준이에요</span>
+          <Field label="중도해지 연 이율" value={rate} onChange={setRate} suffix="%" />
+        </>
+      )}
+      {r ? (
+        <div className="result-rows plain">
+          <div className="result-row">
+            <span>그때까지 넣은 원금</span>
+            <span>{won(r.principal)}</span>
+          </div>
+          <div className="result-row">
+            <span>중도해지 이자(세후)</span>
+            <span>{won(r.netInterest)}</span>
+          </div>
+          <div className="result-row strong">
+            <span>해지하면 받는 돈</span>
+            <span>{won(r.total)}</span>
+          </div>
+          <div className="result-row">
+            <span>만기까지 두면 받는 이자(세후)</span>
+            <span>{won(fullNetInterest)}</span>
+          </div>
+        </div>
+      ) : (
+        <p className="next-hint">
+          {fixedPaid !== undefined && fixedPaid < 1
+            ? '아직 한 달이 지나지 않아 계산할 납입 개월이 없어요.'
+            : k >= months && k > 0
+              ? `만기(${months}개월) 전의 개월 수를 넣어 주세요.`
+              : '해지 시점과 이율을 넣으면 받는 돈을 계산해요.'}
+        </p>
+      )}
+      <p className="next-notice">
+        중도해지이율은 은행·상품·해지 시점마다 달라요. 가입한 상품 약관이나 은행 앱에서 확인한 이율을 넣어 주세요. 참고용
+        예상이에요.
+      </p>
+    </div>
+  );
+}
+
+function TaxPanel({ monthly, rate, months }: { monthly: number; rate: number; months: number }) {
+  const [general, exempt] = taxComparison(monthly, rate, months);
+  const diff = exempt.result.total - general.result.total;
+  return (
+    <div className="next-panel">
+      <span className="next-panel-title">과세 방식별 만기 수령액</span>
+      <div className="result-rows plain">
+        {[general, exempt].map((row) => (
+          <div key={row.mode} className="result-row">
+            <span>
+              {row.label} <small>(세금 {won(row.result.tax)})</small>
+            </span>
+            <span>{won(row.result.total)}</span>
+          </div>
+        ))}
+        <div className="result-row strong">
+          <span>비과세면 더 받는 돈</span>
+          <span>{won(diff)}</span>
+        </div>
+      </div>
+      <p className="next-notice">
+        비과세·세금우대는 가입 대상과 한도가 정해진 상품에서만 적용돼요. 세금우대 세율은 상품마다 달라 여기서는 계산하지
+        않았어요. 내 상품이 해당되는지는 약관에서 확인해 주세요.
+      </p>
+    </div>
+  );
+}
+
+function SavingsTab({
+  onSave,
+  unlocked,
+  onUnlock,
+}: {
+  onSave: (item: SavedSaving) => void;
+  unlocked: Unlocked;
+  onUnlock: (k: RewardKind) => void;
+}) {
+  useEffect(() => {
+    logScreen('result_view', { tab: 'savings' });
+  }, []);
   const last = useMemo(() => loadLastInput(), []);
   const [monthly, setMonthly] = useState(last?.monthly ?? '300000');
   const [rate, setRate] = useState(last?.ratePct ?? '3.5');
@@ -282,7 +445,13 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
   const unlockSeries = () => {
     if (series || seriesLoading) return;
     setSeriesLoading(true);
-    showRewarded({ onReward: () => setSeries(true), onClose: () => setSeriesLoading(false) });
+    showRewarded({
+      onReward: () => {
+        setSeries(true);
+        logClick('reward_open', { kind: 'series' });
+      },
+      onClose: () => setSeriesLoading(false),
+    });
   };
 
   /*
@@ -316,6 +485,7 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
       taxMode: tax,
     };
     onSave(item);
+    logClick('save_done', { from: 'calc' });
     /*
       광고를 화면에 더 그리지 않고 '시점'으로 붙인다.
 
@@ -351,6 +521,30 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
           ['월복리라면', `${won(compoundTotal)} (+${(compoundTotal - r.total).toLocaleString('ko-KR')}원)`],
         ]}
       />
+
+      {m > 0 && n > 0 && (
+        <div className="next-steps">
+          <span className="next-head">다음 한 걸음</span>
+          {unlocked.early ? (
+            <EarlyPanel monthly={m} months={n} tax={tax} fullNetInterest={r.netInterest} />
+          ) : (
+            <RewardCta
+              label="중도해지하면 얼마인지 보기"
+              preview="중간에 깨면 얼마를 받는지, 내 상품의 중도해지이율로 계산해 드려요."
+              onOpen={() => onUnlock('early')}
+            />
+          )}
+          {unlocked.tax ? (
+            <TaxPanel monthly={m} rate={num(rate)} months={n} />
+          ) : (
+            <RewardCta
+              label="세후·비과세 비교 보기"
+              preview="일반과세와 비과세일 때 만기에 받는 돈을 나란히 놓고 차이를 보여드려요."
+              onOpen={() => onUnlock('tax')}
+            />
+          )}
+        </div>
+      )}
 
       <div className="edit-head">조건 바꿔보기</div>
       <SliderField label="월 납입액" value={monthly} onChange={setMonthly} suffix="원" min={0} max={2000000} step={10000} money />
@@ -395,6 +589,9 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
 }
 
 function GoalTab() {
+  useEffect(() => {
+    logScreen('result_view', { tab: 'goal' });
+  }, []);
   const [goal, setGoal] = useState('10000000');
   const [rate, setRate] = useState('3.5');
   const [months, setMonths] = useState('24');
@@ -435,6 +632,9 @@ function GoalTab() {
 }
 
 function DepositTab() {
+  useEffect(() => {
+    logScreen('result_view', { tab: 'deposit' });
+  }, []);
   const [principal, setPrincipal] = useState('10000000');
   const [rate, setRate] = useState('3');
   const [months, setMonths] = useState('12');
@@ -480,7 +680,86 @@ function todayISO(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: SavedSaving[]) => void }) {
+/*
+  재방문 첫 화면.
+
+  저장한 적금이 있는 사람은 이미 '내 적금' 탭으로 열린다(20260821-22부터). 그런데 그 탭의
+  맨 위가 새 적금 입력 폼이라, 다시 온 사람이 처음 보는 게 빈칸이었다. 이제 맨 위에
+  가장 먼저 만기가 오는 적금 하나를 크게 둔다 — 만기 D-day, 지금까지 넣은 돈, 만기 예상액,
+  그리고 매달 다시 열 이유가 되는 「이번 달 납입 체크」. 체크는 기기에 저장되고 달이 바뀌면 풀린다.
+*/
+function HomeCard({ items, unlocked, onUnlock }: { items: SavedSaving[]; unlocked: Unlocked; onUnlock: (k: RewardKind) => void }) {
+  const [checks, setChecks] = useState<PayCheckMap>(loadPayChecks);
+  const pick = pickHomeSaving(items);
+  useEffect(() => {
+    if (pick) logScreen('result_view', { tab: 'home' });
+    // 첫 화면에 들어온 순간 한 번만 센다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!pick) return null;
+  const { item: it, d, matured } = pick;
+  const mode = it.taxMode ?? 'general';
+  const end = maturityDate(it.startDate, it.months);
+  const done = monthsElapsed(it.startDate, it.months);
+  const paid = savingsSimple(it.monthly, it.ratePct, done, mode);
+  const full = savingsSimple(it.monthly, it.ratePct, it.months, mode);
+  const checked = isPaidThisMonth(checks, it.id);
+  const month = new Date().getMonth() + 1;
+  const toggle = () => {
+    const next = togglePaid(checks, it.id);
+    setChecks(next);
+    savePayChecks(next);
+    logClick('pay_check', { checked: !checked });
+  };
+  return (
+    <div className="home">
+      <div className="home-top">
+        <span className="home-name">{it.name}</span>
+        <span className="home-date">만기 {end}</span>
+      </div>
+      <span className="home-dday">{matured ? '만기가 지났어요' : d === 0 ? '오늘 만기예요' : `만기까지 D-${d}`}</span>
+      <div className="result-rows">
+        <div className="result-row">
+          <span>지금까지 넣은 돈 ({done}개월)</span>
+          <span>{won(paid.principal)}</span>
+        </div>
+        <div className="result-row">
+          <span>만기 예상 수령액</span>
+          <span>{won(full.total)}</span>
+        </div>
+      </div>
+      {!matured && (
+        <button className={`paycheck${checked ? ' on' : ''}`} role="switch" aria-checked={checked} onClick={toggle}>
+          <span className="paycheck-box">{checked && <Icon name="check" />}</span>
+          <span>{checked ? `${month}월 납입 완료` : `${month}월 납입했으면 체크하기`}</span>
+        </button>
+      )}
+      {!matured &&
+        done >= 1 &&
+        (unlocked.early_home ? (
+          <EarlyPanel monthly={it.monthly} months={it.months} tax={mode} fullNetInterest={full.netInterest} fixedPaid={done} />
+        ) : (
+          <RewardCta
+            label="지금 해지하면 얼마인지 보기"
+            preview={`지금까지 ${done}개월 넣은 이 적금을 오늘 깨면 얼마를 받는지 계산해 드려요.`}
+            onOpen={() => onUnlock('early_home')}
+          />
+        ))}
+    </div>
+  );
+}
+
+function MyTab({
+  items,
+  onChange,
+  unlocked,
+  onUnlock,
+}: {
+  items: SavedSaving[];
+  onChange: (next: SavedSaving[]) => void;
+  unlocked: Unlocked;
+  onUnlock: (k: RewardKind) => void;
+}) {
   const [name, setName] = useState('');
   const [monthly, setMonthly] = useState('300000');
   const [rate, setRate] = useState('3.5');
@@ -504,7 +783,13 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
   const unlockSeries = () => {
     if (series || seriesLoading) return;
     setSeriesLoading(true);
-    showRewarded({ onReward: () => setSeries(true), onClose: () => setSeriesLoading(false) });
+    showRewarded({
+      onReward: () => {
+        setSeries(true);
+        logClick('reward_open', { kind: 'series' });
+      },
+      onClose: () => setSeriesLoading(false),
+    });
   };
 
   const add = () => {
@@ -518,11 +803,14 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
       startDate: start,
     };
     update([item, ...items]);
+    logClick('save_done', { from: 'my' });
     setName('');
   };
 
   return (
     <section className="panel">
+      <HomeCard items={items} unlocked={unlocked} onUnlock={onUnlock} />
+      {items.length > 0 && <div className="edit-head">적금 더 등록하기</div>}
       <label className="field">
         <span className="field-label">적금 이름</span>
         <input
@@ -676,6 +964,11 @@ export function App() {
   useEffect(() => {
     preloadInterstitial();
   }, []);
+  const [unlocked, setUnlocked] = useState<Unlocked>({});
+  const unlock = (k: RewardKind) => {
+    setUnlocked((u) => ({ ...u, [k]: true }));
+    logClick('reward_open', { kind: k });
+  };
   const updateSavings = (next: SavedSaving[]) => {
     setSavings(next);
     saveSavings(next);
@@ -696,7 +989,8 @@ export function App() {
         <h1 className="hdr-title">적금 메이트</h1>
       </header>
 
-      <ReturnStrip items={savings} onOpen={() => setTab('내 적금')} />
+      {/* '내 적금' 탭에서는 맨 위 HomeCard 가 같은 정보를 크게 보여주므로 줄을 숨긴다 */}
+      {tab !== '내 적금' && <ReturnStrip items={savings} onOpen={() => setTab('내 적금')} />}
 
       {/*
         전면광고는 여기서 센다 — 사용자가 탭을 눌러 화면을 바꾸는 순간이
@@ -724,6 +1018,8 @@ export function App() {
       </div>
 
       {tab === '적금' && <SavingsTab
+          unlocked={unlocked}
+          onUnlock={unlock}
           onSave={(item) => {
             updateSavings([item, ...savings]);
             setTab('내 적금');
@@ -731,7 +1027,7 @@ export function App() {
         />}
       {tab === '목표' && <GoalTab />}
       {tab === '예금' && <DepositTab />}
-      {tab === '내 적금' && <MyTab items={savings} onChange={updateSavings} />}
+      {tab === '내 적금' && <MyTab items={savings} onChange={updateSavings} unlocked={unlocked} onUnlock={unlock} />}
 
       {/*
         결과 **아래**에 둔다. 위에 두면 390×844에서 이 카드가 세로 3분의 1을 먹고

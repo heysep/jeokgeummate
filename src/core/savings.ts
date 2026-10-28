@@ -171,3 +171,41 @@ export function dDay(targetISO: string, today: Date = new Date()): number {
   const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((target.getTime() - base.getTime()) / 86400000);
 }
+
+/**
+ * 중도해지 예상 수령액.
+ *
+ * 중도해지이율은 은행·상품·해지 시점마다 다르고 이 앱은 그 값을 알 수 없다.
+ * 그래서 이율은 **사용자가 약관에서 확인해 넣은 값**만 받는다(기본값 없음).
+ * 계산 방식은 만기 계산과 같다 — 납입한 개월 수만큼 넣었고, 각 납입금이
+ * 해지 시점까지 머문 기간에 중도해지이율로 단리 이자가 붙는다고 본다.
+ * 이율이 0 이하이거나 개월 수가 1 미만이면 null(결과를 보여주지 않는다).
+ */
+export function earlyTermination(
+  monthly: number,
+  earlyRatePct: number,
+  monthsPaid: number,
+  mode: TaxMode
+): SavingsResult | null {
+  const k = Math.round(monthsPaid);
+  if (!assertInputs(monthly, earlyRatePct, k) || k < 1 || monthly <= 0 || earlyRatePct <= 0) return null;
+  return savingsSimple(monthly, earlyRatePct, k, mode);
+}
+
+export interface TaxCompareRow {
+  mode: TaxMode;
+  label: string;
+  result: SavingsResult;
+}
+
+/**
+ * 같은 조건을 과세 방식만 바꿔 나란히 놓는다(단리).
+ * 세율은 이 파일에 이미 있는 두 값뿐이다 — 일반과세 15.4%와 0%(세전·비과세).
+ * 세금우대 세율은 상품·조합마다 달라 여기서 지어내지 않는다.
+ */
+export function taxComparison(monthly: number, annualRatePct: number, months: number): TaxCompareRow[] {
+  return [
+    { mode: 'general', label: '일반과세 15.4%', result: savingsSimple(monthly, annualRatePct, months, 'general') },
+    { mode: 'exempt', label: '비과세', result: savingsSimple(monthly, annualRatePct, months, 'exempt') },
+  ];
+}
