@@ -21,11 +21,18 @@ const SESSION_CAP = 1;
  *
  * 이 구간에 걸린 액션은 **버리지 않고 미룬다**(카운트는 남고 노출만 다음 액션으로).
  */
-const MIN_MS_IN_SESSION = 8_000;
+export const MIN_MS_IN_SESSION = 8_000;
 
 let sessionStartedAt = Date.now();
 let shownCount = 0;
 let actionCount = 0;
+let shownAt: number | null = null;
+
+/** 전면을 띄운 뒤 지난 시간. 이번 세션에 안 띄웠으면 null — 리뷰 요청이 광고 직후를 피하는 데 쓴다. */
+export function msSinceInterstitial(): number | null {
+  return shownAt === null ? null : Date.now() - shownAt;
+}
+
 /** 로드가 끝나 지금 즉시 띄울 수 있는 광고가 손에 있는가. */
 let ready = false;
 /** 로드 요청을 보내 놓고 응답을 기다리는 중인가(중복 요청 방지). */
@@ -113,6 +120,7 @@ function play(): boolean {
       onEvent: () => {},
       onError: (err) => console.error(err),
     });
+    shownAt = Date.now();
     return true;
   } catch (err) {
     console.error(err);
@@ -162,6 +170,7 @@ export function __resetInterstitial(): void {
   sessionStartedAt = Date.now();
   shownCount = 0;
   actionCount = 0;
+  shownAt = null;
   ready = false;
   loading = false;
   loadAttempts = 0;

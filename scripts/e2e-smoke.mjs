@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 const PORT = 4729;
 const BASE = `http://127.0.0.1:${PORT}`;
-const ALLOWED = [/ReactNativeWebView is not available/, /Failed to load resource/];
+// SDK 3.9.0 부터 토스 밖에서는 같은 상황을 「apps-in-toss 웹뷰 환경이 아니에요」로 던진다(3.0.x 의 ReactNativeWebView is not available 과 같은 뜻)
+const ALLOWED = [/ReactNativeWebView is not available/, /apps-in-toss 웹뷰 환경이 아니에요/, /Failed to load resource/];
 let passed = 0;
 const ok = (c, l) => { if (!c) throw new Error('FAIL: ' + l); passed++; console.log('  ok - ' + l); };
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { shell: true, stdio: 'ignore' });

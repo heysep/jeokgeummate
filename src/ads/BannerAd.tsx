@@ -16,23 +16,61 @@ function notify(state: InitState): void {
   initListeners.forEach((l) => l(state));
 }
 
-function ensureInitialized(): void {
-  if (initStarted) return;
-  initStarted = true;
+/*
+  초기화 실패를 영구 래치로 두지 않는다 — 재시도할 값어치가 있을 때만. (2026-12-04, SDK 3.9.0 으로 올리며)
+
+  SDK 3.0.5 부터 TossAds 는 호스트가 주입하는 window.__appsInToss.ads 다. 주입 전에는 isSupported() 가
+  throw 가 아니라 **false** 를 돌려준다. 예전 구현은 거기서 끝내 버려서, 주입이 조금 늦으면 그 세션은 배너가
+  영영 안 붙었다. 두 실패를 가른다:
+  - isSupported() 가 동기로 throw → 토스 앱 밖 등 미지원 환경. 재시도 무의미
+  - isSupported() 가 false        → 아직 주입 전일 수 있다. 유한 횟수 재시도
+  배너를 띄우는 조건만 넓힌다. 전면·보상형 광고 코드는 건드리지 않는다.
+*/
+const MAX_ATTEMPTS = 3;
+const RETRY_BASE_MS = 400;
+let attempts = 0;
+
+function attemptInitialize(): void {
+  attempts++;
+  let ok: boolean;
+  try {
+    ok = TossAds.initialize.isSupported() === true;
+  } catch {
+    notify('failed');
+    return;
+  }
+  if (!ok) {
+    retryOrGiveUp();
+    return;
+  }
   try {
     TossAds.initialize({
       callbacks: {
         onInitialized: () => notify('ready'),
         onInitializationFailed: (error: unknown) => {
           console.error(error);
-          notify('failed');
+          retryOrGiveUp();
         },
       },
     });
   } catch (error) {
     console.error(error);
-    notify('failed');
+    retryOrGiveUp();
   }
+}
+
+function retryOrGiveUp(): void {
+  if (attempts >= MAX_ATTEMPTS) {
+    notify('failed');
+    return;
+  }
+  setTimeout(attemptInitialize, RETRY_BASE_MS * attempts);
+}
+
+function ensureInitialized(): void {
+  if (initStarted) return;
+  initStarted = true;
+  attemptInitialize();
 }
 
 /**
@@ -44,14 +82,9 @@ function ensureInitialized(): void {
  * (실측 impressionPerUser 0.5 — 절반이 노출 없이 나감)
  * main.tsx에서 한 번 호출해 두면 React 마운트·데이터 로드와 초기화가 겹쳐 돈다.
  *
- * 토스 앱 밖에서는 isSupported()가 동기로 throw하므로 조용히 넘어간다.
+ * 지원 여부 판정과 재시도는 attemptInitialize 가 한다(토스 앱 밖이면 조용히 끝난다).
  */
 export function initAds(): void {
-  try {
-    if (!TossAds.initialize.isSupported()) return;
-  } catch {
-    return;
-  }
   ensureInitialized();
 }
 
@@ -64,15 +97,9 @@ export function initAds(): void {
  */
 export function BannerAd({ adGroupId, label = '광고' }: { adGroupId: string; label?: string }) {
   const slotRef = useRef<HTMLDivElement>(null);
-  const supported = (() => {
-    if (adGroupId === '') return false;
-    try {
-      return TossAds.attachBanner.isSupported() && TossAds.initialize.isSupported();
-    } catch {
-      // 토스 앱 밖(일반 브라우저)에서는 isSupported()가 동기로 throw한다
-      return false;
-    }
-  })();
+  // 렌더에서 isSupported() 를 부르지 않는다 — 3.0.5+ 는 호스트 주입 전 false 라 배너가 그 세션 내내 사라졌다.
+  // 지원 여부는 initState 로만 본다(초기화가 성공했으면 지원 환경이다).
+  const supported = adGroupId !== '';
   const [state, setState] = useState<InitState>(initState);
 
   useEffect(() => {

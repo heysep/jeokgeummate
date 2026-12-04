@@ -5,6 +5,7 @@ import { bumpInterstitial, preloadInterstitial } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { CrossPromo } from './components/CrossPromo';
 import { PushOptIn } from './components/PushOptIn';
+import { maybeAskReviewSettled, noteRewardedClosed } from './review';
 import { pickHomeSaving } from './core/home';
 import { isPaidThisMonth, loadPayChecks, savePayChecks, togglePaid, type PayCheckMap } from './core/paycheck';
 import {
@@ -298,7 +299,13 @@ function RewardCta({
       return;
     }
     setLoading(true);
-    showRewarded({ onReward: () => onOpen('ad'), onClose: () => setLoading(false) });
+    showRewarded({
+      onReward: () => onOpen('ad'),
+      onClose: () => {
+        setLoading(false);
+        noteRewardedClosed();
+      },
+    });
   };
   return (
     <div className="next-item">
@@ -459,7 +466,10 @@ function SavingsTab({
         setSeries(true);
         logClick('reward_open', { kind: 'series' });
       },
-      onClose: () => setSeriesLoading(false),
+      onClose: () => {
+        setSeriesLoading(false);
+        noteRewardedClosed();
+      },
     });
   };
 
@@ -507,6 +517,9 @@ function SavingsTab({
       진입 직후 노출은 문턱이 아니라 interstitial.ts의 8초 가드가 막는다.
     */
     bumpInterstitial(1);
+    // 다시 찾아온 사람이 계산을 저장한 순간에 리뷰를 한 번 청한다(세션 1회, 첫 방문 제외).
+    // 방금 전면이 떴으면 리뷰는 물러난다 — 조건은 review.ts.
+    maybeAskReviewSettled();
   };
 
   return (
@@ -719,6 +732,8 @@ function HomeCard({ items, unlocked, onUnlock }: { items: SavedSaving[]; unlocke
     setChecks(next);
     savePayChecks(next);
     logClick('pay_check', { checked: !checked });
+    // 이번 달 납입을 체크한 순간(해제는 제외) — 다시 온 사람이 이 앱을 쓰는 가장 흔한 동작이다
+    if (!checked) maybeAskReviewSettled();
   };
   return (
     <div className="home">
@@ -799,7 +814,10 @@ function MyTab({
         setSeries(true);
         logClick('reward_open', { kind: 'series' });
       },
-      onClose: () => setSeriesLoading(false),
+      onClose: () => {
+        setSeriesLoading(false);
+        noteRewardedClosed();
+      },
     });
   };
 
@@ -816,6 +834,7 @@ function MyTab({
     update([item, ...items]);
     logClick('save_done', { from: 'my' });
     setName('');
+    maybeAskReviewSettled();
   };
 
   return (

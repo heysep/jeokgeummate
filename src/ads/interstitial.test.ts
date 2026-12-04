@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { __resetInterstitial, bumpInterstitialSettled, preloadInterstitial } from './interstitial';
+import {
+  __resetInterstitial,
+  bumpInterstitial,
+  bumpInterstitialSettled,
+  msSinceInterstitial,
+  preloadInterstitial,
+} from './interstitial';
 
 /**
  * 여기서 지키려는 것은 세 가지다.
@@ -96,6 +102,28 @@ describe('조작이 끝난 뒤에만 센다', () => {
     // 손을 뗀 뒤에 뜬다
     vi.advanceTimersByTime(500);
     expect(shows).toBe(1);
+  });
+});
+
+describe('전면이 실제로 뜬 시각만 남긴다 — 리뷰 요청이 광고 직후를 피하는 근거', () => {
+  it('못 띄우면(로드 실패) 기록하지 않는다', () => {
+    failLoad = true;
+    preloadInterstitial();
+    passEntryGuard();
+    bumpInterstitial(1);
+    expect(shows).toBe(0);
+    expect(msSinceInterstitial()).toBe(null);
+  });
+
+  it('띄운 순간부터 잰다', () => {
+    preloadInterstitial();
+    passEntryGuard();
+    expect(msSinceInterstitial()).toBe(null);
+    bumpInterstitial(1);
+    expect(shows).toBe(1);
+    expect(msSinceInterstitial()).toBe(0);
+    vi.advanceTimersByTime(5_000);
+    expect(msSinceInterstitial()).toBe(5_000);
   });
 });
 
