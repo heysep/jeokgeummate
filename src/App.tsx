@@ -3,6 +3,7 @@ import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
 import { bumpInterstitial, preloadInterstitial, stopInterstitialTimers } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
+import { scheduleReviewOnMilestone } from './utils/review';
 import { CrossPromo } from './components/CrossPromo';
 import { PushOptIn } from './components/PushOptIn';
 import {
@@ -304,7 +305,13 @@ function useRewardedUnlock() {
   const unlock = () => {
     if (open || loading) return;
     setLoading(true);
-    showRewarded({ onReward: () => setOpen(true), onClose: () => setLoading(false) });
+    showRewarded({
+      onReward: () => {
+        setOpen(true);
+        scheduleReviewOnMilestone(1500);
+      },
+      onClose: () => setLoading(false),
+    });
   };
   return { open, loading, unlock };
 }
@@ -843,6 +850,7 @@ export function App() {
           onSave={(item) => {
             updateSavings([item, ...savings]);
             setTab('내 적금');
+            scheduleReviewOnMilestone(1800);
           }}
         />}
       {tab === '목표' && <GoalTab />}
