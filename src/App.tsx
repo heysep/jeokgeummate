@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
-import { bumpInterstitial, preloadInterstitial, stopInterstitialTimers } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { scheduleReviewOnMilestone } from './utils/review';
 import { CrossPromo } from './components/CrossPromo';
@@ -403,18 +402,6 @@ function SavingsTab({ onSave }: { onSave: (item: SavedSaving) => void }) {
       taxMode: tax,
     };
     onSave(item);
-    /*
-      광고를 화면에 더 그리지 않고 '시점'으로 붙인다.
-
-      걷어낸 리워드 CTA는 결과 아래에 버튼 한 줄을 상시 차지했다. 대신 여기 —
-      사용자가 하려던 일(저장)을 **끝낸 직후** —에 전면광고 카운터를 올린다.
-      끝난 동작이라 무엇도 가리지 않고, 화면에는 아무것도 추가되지 않는다.
-
-      문턱은 1이다. 2였을 때 전면 도달률이 유저당 0.16에 그쳤다 — 저장과 탭 전환은
-      둘 다 '한 번이면 충분한' 동작이라 두 번을 요구하면 대부분이 못 넘는다.
-      진입 직후 노출은 문턱이 아니라 interstitial.ts의 8초 가드가 막는다.
-    */
-    bumpInterstitial(1);
   };
 
   return (
@@ -619,12 +606,6 @@ function MyTab({ items, onChange }: { items: SavedSaving[]; onChange: (next: Sav
     };
     update([item, ...items]);
     setName('');
-    /*
-      저장 완료는 사용자가 하려던 일을 끝낸 지점이다 — 계산 탭의 저장과 같은 취급.
-      전에는 이 탭에서 저장한 사람은 탭을 다시 옮기지 않는 한 전면 전환에 한 번도
-      닿지 않았다. 끝난 동작이라 무엇도 가리지 않고 화면에도 아무것도 늘지 않는다.
-    */
-    bumpInterstitial(1);
   };
 
   return (
@@ -766,26 +747,6 @@ export function App() {
    * "내가 담아둔 것"에 닿기까지 한 번 더 눌러야 했다. 재방문자에게는 자기 적금이 홈이다.
    */
   const [tab, setTab] = useState<Tab>(() => (loadSavings().length > 0 ? '내 적금' : '적금'));
-  /*
-    전면 광고를 미리 받아 두되, **부팅 경로에서는 뺀다.**
-
-    미리 받아 두는 이유: 전환이 일어난 그 순간 로드를 시작하면 로드가 1~2초를 넘겼을 때
-    사용자는 이미 다음 화면을 보고 있다. 실측으로 요청 739건 중 노출은 336건(45%)이었다.
-
-    지연시키는 이유: mount 즉시 부르면 첫 페인트가 그만큼 밀린다. 2026-08-21에 같은 워크스페이스의
-    세금 달력·연봉 실수령액이 정확히 이 형태로 "최초 접속 20초 초과" 반려를 받았다.
-    전면은 어차피 8초 진입 가드 전에는 못 뜨므로 부팅과 경쟁시킬 이유가 없다.
-
-    받아 두기만 할 뿐 띄우지는 않는다 — 띄우는 건 bumpInterstitial의 몫이다.
-  */
-  useEffect(() => {
-    const id = setTimeout(preloadInterstitial, 4000);
-    return () => {
-      clearTimeout(id);
-      // 모듈 스코프 감시·재로드 타이머까지 같이 끈다 — 화면이 없는데 광고를 받아 두지 않는다.
-      stopInterstitialTimers();
-    };
-  }, []);
   const updateSavings = (next: SavedSaving[]) => {
     setSavings(next);
     saveSavings(next);
@@ -817,16 +778,9 @@ export function App() {
         onOpen={() => {
           if (tab === '내 적금') return;
           setTab('내 적금');
-          bumpInterstitial(1);
         }}
       />
 
-      {/*
-        전면광고는 여기서 센다 — 사용자가 탭을 눌러 화면을 바꾸는 순간이
-        이 앱에서 가장 명확한 "작업을 끝내고 스스로 다음으로 가겠다고 누른" 지점이다.
-        같은 탭을 다시 누르는 건 전환이 아니므로 세지 않는다. 세션 1회 상한은
-        interstitial.ts가 건다.
-      */}
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button
@@ -837,7 +791,6 @@ export function App() {
             onClick={() => {
               if (t === tab) return;
               setTab(t);
-              bumpInterstitial(1);
             }}
           >
             <Icon name={icons[t]} />
