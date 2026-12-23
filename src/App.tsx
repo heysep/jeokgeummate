@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
 import { preloadInterstitial, showAnnouncedInterstitial } from './ads/interstitial';
@@ -179,10 +179,34 @@ function textEm(text: string): string {
   return em.toFixed(2);
 }
 
-/** 이 화면의 답 하나. 자릿수가 길어지면 한 줄에 들어가게 글자를 줄인다. */
+/**
+ * 이 화면의 답 하나. 자릿수가 길어지면 한 줄에 들어가게 글자를 줄인다.
+ * 폰 글씨를 크게 쓰면(안드로이드 130%) CSS 계산만으로는 옆으로 잘려서, 그린 뒤 한 번 더 줄인다.
+ */
 function BigNumber({ value }: { value: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.fontSize = '';
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth && size > 20) {
+        size -= 2;
+        el.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    let alive = true;
+    void document.fonts?.ready.then(() => alive && fit());
+    window.addEventListener('resize', fit);
+    return () => {
+      alive = false;
+      window.removeEventListener('resize', fit);
+    };
+  });
   return (
-    <strong className="big" style={{ '--em': textEm(value) } as CSSProperties}>
+    <strong ref={ref} className="big" style={{ '--em': textEm(value) } as CSSProperties}>
       {value}
     </strong>
   );
