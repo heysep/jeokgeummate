@@ -44,8 +44,8 @@ describe('배선', () => {
 
   it('저장 직후 리뷰 판정이 전면 판정보다 늦게 돈다 — 같은 조작에서 광고가 뜨면 리뷰가 물러나야 한다', () => {
     const app = read('./App.tsx');
-    // 계산 탭 저장: 전면 카운터(동기)를 올린 바로 뒤에 리뷰 판정(지연)을 건다
-    expect(app).toMatch(/bumpInterstitial\(1\);\s*(\/\/[^\n]*\s*)*maybeAskReviewSettled\(\);/);
+    // 계산 탭 저장: 전면 판정(동기) 바로 뒤에 리뷰 판정(지연)을 건다
+    expect(app).toMatch(/showAnnouncedInterstitial\(announced\);\s*(\/\/[^\n]*\s*)*maybeAskReviewSettled\(\);/);
     expect(read('./review.ts')).toMatch(/maybeAskReviewSettled\(delay = 1_000\)/);
   });
 

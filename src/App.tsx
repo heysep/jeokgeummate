@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
-import { bumpInterstitial, msSinceInterstitial, preloadInterstitial } from './ads/interstitial';
+import { preloadInterstitial, showAnnouncedInterstitial } from './ads/interstitial';
+import { useAdAnnounce } from './ads/useAdAnnounce';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { PushOptIn } from './components/PushOptIn';
 import { maybeAskReviewSettled, noteRewardedClosed } from './review';
@@ -369,15 +370,18 @@ function TaxPanel({ monthly, rate, months }: { monthly: number; rate: number; mo
   );
 }
 
-/** 처음 온 사람에게는 남의 예시 대신 내 월 납입액부터 묻는다. 고르면 바로 답이 나온다. */
+/** 처음 온 사람에게는 남의 예시 대신 내 월 납입액부터 묻는다. */
 function AskMonthly({ onAnswer }: { onAnswer: (monthly: string) => void }) {
   const [v, setV] = useState('');
+  const announced = useAdAnnounce();
   return (
     <form
       className="ask"
       onSubmit={(e) => {
         e.preventDefault();
-        if (num(v) > 0) onAnswer(v);
+        if (num(v) === 0) return;
+        onAnswer(v);
+        showAnnouncedInterstitial(announced);
       }}
     >
       <h2>한 달에 얼마 넣어요?</h2>
@@ -396,13 +400,18 @@ function AskMonthly({ onAnswer }: { onAnswer: (monthly: string) => void }) {
       </label>
       <div className="quick">
         {[10, 30, 50, 70].map((man) => (
-          <button key={man} type="button" onClick={() => onAnswer(String(man * 10_000))}>
+          <button
+            key={man}
+            type="button"
+            aria-pressed={num(v) === man * 10_000}
+            onClick={() => setV(String(man * 10_000))}
+          >
             {man}만원
           </button>
         ))}
       </div>
       <button className="btn-primary" disabled={num(v) === 0}>
-        만기 금액 보기
+        {announced ? '광고 보고 만기 금액 보기' : '만기 금액 보기'}
       </button>
     </form>
   );
@@ -459,7 +468,7 @@ function SavingsTab({
     청년미래적금이 정확히 이 형태로 "미니앱 접속 직후 바텀시트가 바로 노출돼요"
     사유로 반려됐다(심사건 20260812-7).
 
-    전면은 이제 **사용자가 누른 전환**에서만 뜬다 — 탭 전환(App)과 저장 완료(아래).
+    전면은 이제 **사용자가 누른 전환**에서만 뜬다 — 「광고 보고 …」로 보인 버튼(첫 답, 저장).
     입력 중은 서브태스크 한복판이라 방해 비용이 가장 큰 지점이기도 하다
     (Adamczyk & Bailey, CHI 2004).
   */
@@ -469,6 +478,7 @@ function SavingsTab({
   const r = savingsSimple(m, num(rate), n, tax);
   const compoundInterest = compoundSavingsInterest(m, num(rate), n);
   const compoundTotal = r.principal + compoundInterest - taxOnInterest(compoundInterest, tax);
+  const announced = useAdAnnounce();
   const saveToMine = () => {
     if (m === 0 || n === 0) return;
     const item: SavedSaving = {
@@ -482,18 +492,8 @@ function SavingsTab({
     };
     onSave(item);
     logClick('save_done', { from: 'calc' });
-    /*
-      광고를 화면에 더 그리지 않고 '시점'으로 붙인다.
-
-      걷어낸 리워드 CTA는 결과 아래에 버튼 한 줄을 상시 차지했다. 대신 여기 —
-      사용자가 하려던 일(저장)을 **끝낸 직후** —에 전면광고 카운터를 올린다.
-      끝난 동작이라 무엇도 가리지 않고, 화면에는 아무것도 추가되지 않는다.
-
-      문턱은 1이다. 2였을 때 전면 도달률이 유저당 0.16에 그쳤다 — 저장과 탭 전환은
-      둘 다 '한 번이면 충분한' 동작이라 두 번을 요구하면 대부분이 못 넘는다.
-      진입 직후 노출은 문턱이 아니라 interstitial.ts의 8초 가드가 막는다.
-    */
-    bumpInterstitial(1);
+    // 저장을 먼저 끝내고, 버튼이 「광고 보고 …」였을 때만 그 뒤에 전면광고(방문당 1회).
+    showAnnouncedInterstitial(announced);
     // 다시 찾아온 사람이 계산을 저장한 순간에 리뷰를 한 번 청한다(세션 1회, 첫 방문 제외).
     // 방금 전면이 떴으면 리뷰는 물러난다 — 조건은 review.ts.
     maybeAskReviewSettled();
@@ -542,9 +542,8 @@ function SavingsTab({
         <div className="ctas">
           {/* 재방문 장치(진행률·만기 D-day·납입 체크)는 저장한 적금이 있을 때만 켜진다 */}
           <button className="btn-primary" onClick={saveToMine} disabled={m === 0 || n === 0}>
-            내 적금에 저장
+            {announced ? '광고 보고 내 적금에 저장' : '내 적금에 저장'}
           </button>
-          {msSinceInterstitial() === null && <p className="ad-note">저장하면 광고가 한 번 나올 수 있어요</p>}
           {series ? (
             <SeriesList totals={savingsSeries(m, num(rate), n, tax)} />
           ) : (
@@ -948,7 +947,7 @@ export function App() {
 
     전에는 전환이 일어난 그 순간 로드를 시작해서, 로드가 1~2초를 넘으면 사용자는
     이미 다음 화면을 보고 있었다. 실측으로 요청 739건 중 노출은 336건(45%)이었다.
-    받아 두기만 할 뿐 띄우지는 않는다 — 띄우는 건 bumpInterstitial의 몫이다.
+    받아 두기만 할 뿐 띄우지는 않는다 — 띄우는 건 showAnnouncedInterstitial의 몫이다.
   */
   // 첫 화면과 경쟁하지 않게 4초 뒤에 받는다. 어차피 진입 8초 전에는 띄우지 않는다.
   useEffect(() => {
@@ -976,12 +975,6 @@ export function App() {
     <div className="app">
       <h1 className="sr">적금 메이트</h1>
 
-      {/*
-        전면광고는 여기서 센다 — 사용자가 탭을 눌러 화면을 바꾸는 순간이
-        이 앱에서 가장 명확한 "작업을 끝내고 스스로 다음으로 가겠다고 누른" 지점이다.
-        같은 탭을 다시 누르는 건 전환이 아니므로 세지 않는다. 세션 1회 상한은
-        interstitial.ts가 건다.
-      */}
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button
@@ -992,14 +985,12 @@ export function App() {
             onClick={() => {
               if (t === tab) return;
               setTab(t);
-              bumpInterstitial(1);
             }}
           >
             {t}
           </button>
         ))}
       </div>
-      {msSinceInterstitial() === null && <p className="ad-note tabs-note">탭을 바꾸면 광고가 한 번 나올 수 있어요</p>}
 
       {tab === '적금' &&
         (answer === null ? (

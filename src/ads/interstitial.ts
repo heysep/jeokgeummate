@@ -165,6 +165,19 @@ export function bumpInterstitialSettled(threshold: number, delay = 900): void {
   }, delay);
 }
 
+/**
+ * 지금 버튼을 누르면 전면광고가 뜨는가 — 버튼 문구를 「광고 보고 …」로 바꾸는 근거.
+ * 탭 전환·저장 뒤에 뜨던 전면은 네 번 반려됐다(20260917-26 ~ 20261223-31). 버튼 밖의 안내 문구로는 통과하지 못했다.
+ */
+export function interstitialWillShow(): boolean {
+  return shownCount < SESSION_CAP && ready && Date.now() - sessionStartedAt >= MIN_MS_IN_SESSION;
+}
+
+/** 버튼이 「광고 보고 …」로 보였을 때만 광고를 띄운다. 문구 없이 뜨는 경로는 없다. */
+export function showAnnouncedInterstitial(announced: boolean): void {
+  if (announced) bumpInterstitial(1);
+}
+
 /** 테스트용 — 모듈 카운터를 초기 상태로 되돌린다. */
 export function __resetInterstitial(): void {
   sessionStartedAt = Date.now();

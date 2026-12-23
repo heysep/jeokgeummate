@@ -10,7 +10,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const SCREENS = {
   first: {},
-  'first-answer': { click: ['30만원'] },
+  'first-ready': { click: ['30만원'], wait: 9500 },
+  'first-answer': { click: ['30만원', '만기 금액 보기'] },
+  'calc-ready': { ls: LAST, wait: 9500 },
   calc: { ls: LAST },
   'calc-open': { ls: LAST, details: true, click: ['중도해지', '비과세 비교', '월별 금액'], fill: { '해지 시점': '10', '중도해지 이율': '1.5' } },
   'calc-big': { ls: SEED_BIG, tab: '적금', details: true },
@@ -33,6 +35,7 @@ for (const [name, o] of Object.entries(SCREENS))
     const press = (sel, t) => p.evaluate((s, x) => [...document.querySelectorAll(s)].find((e) => e.innerText.includes(x)).click(), sel, t);
     if (o.tab) await p.evaluate((x) => [...document.querySelectorAll('.tab')].find((e) => e.innerText.trim() === x).click(), o.tab);
     for (const t of o.click ?? []) { await press('button', t); await wait(200); }
+    if (o.wait) await wait(o.wait);
     for (const [l, v] of Object.entries(o.fill ?? {})) {
       const h = await p.evaluateHandle((x) => [...document.querySelectorAll('.field-row')].find((e) => e.innerText.includes(x)).querySelector('input'), l);
       await h.type(v);

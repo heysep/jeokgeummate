@@ -3,8 +3,10 @@ import {
   __resetInterstitial,
   bumpInterstitial,
   bumpInterstitialSettled,
+  interstitialWillShow,
   msSinceInterstitial,
   preloadInterstitial,
+  showAnnouncedInterstitial,
 } from './interstitial';
 
 /**
@@ -124,6 +126,24 @@ describe('전면이 실제로 뜬 시각만 남긴다 — 리뷰 요청이 광�
     expect(msSinceInterstitial()).toBe(0);
     vi.advanceTimersByTime(5_000);
     expect(msSinceInterstitial()).toBe(5_000);
+  });
+});
+
+describe('예고한 버튼에서만 뜬다', () => {
+  it('준비돼 있어도 문구로 예고하지 않았으면 안 뜬다', () => {
+    preloadInterstitial();
+    passEntryGuard();
+    expect(interstitialWillShow()).toBe(true);
+    showAnnouncedInterstitial(false);
+    expect(shows).toBe(0);
+    showAnnouncedInterstitial(true);
+    expect(shows).toBe(1);
+    expect(interstitialWillShow()).toBe(false);
+  });
+
+  it('진입 8초 전에는 예고하지 않는다', () => {
+    preloadInterstitial();
+    expect(interstitialWillShow()).toBe(false);
   });
 });
 

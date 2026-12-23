@@ -33,25 +33,28 @@ ok((await s.get('jeokgeum.last.v1')) === null, '첫 방문: 답하기 전에는 
 ok(!(await s.logs()).includes('result_view'), '첫 방문: 결과를 보기 전에는 result_view 를 안 센다');
 await wait(8200);
 await s.press('30만원');
+ok((await s.shows('full')) === 0, '금액을 고르기만 하면 전면이 안 뜬다');
+await s.press('광고 보고 만기 금액 보기');
 ok((await s.text()).includes('3,657,739원'), '30만원 → 3,657,739원');
-ok((await s.shows('full')) === 0, '답하기로는 전면이 안 뜬다');
+ok((await s.shows('full')) === 1, '「광고 보고 만기 금액 보기」 → 전면 1회');
 await s.press('광고 보고 비과세 비교 보기');
 ok((await s.shows('reward')) === 1 && (await s.text()).includes('10,511원'), '보상형 1회 → 비과세 비교 열림');
 await s.press('목표');
-ok((await s.shows('full')) === 1, '8초 뒤 탭 전환 → 전면 1회');
+ok((await s.shows('full')) === 1, '탭 전환 → 전면 없음');
 await s.press('적금');
-ok((await s.shows('full')) === 1, '두 번째 전환 → 추가 전면 없음(세션 1회)');
+ok((await s.shows('full')) === 1, '다시 전환해도 전면 없음');
 ok((await s.text()).includes('3,657,739원') && !(await s.text()).includes('광고 보고 비과세'), '돌아와도 답·잠금 해제 유지');
 await s.close();
 
 s = await open();
 await s.press('50만원');
+await s.press('만기 금액 보기');
+ok((await s.shows('full')) === 0, '8초 안에는 「만기 금액 보기」 → 전면 없음');
 await s.press('목표');
-ok((await s.shows('full')) === 0, '8초 안의 전환 → 전면 없음');
 await s.press('적금');
 await wait(8200);
-await s.press('내 적금에 저장');
-ok((await s.shows('full')) === 1, '저장 → 전면 1회');
+await s.press('광고 보고 내 적금에 저장');
+ok((await s.shows('full')) === 1, '「광고 보고 내 적금에 저장」 → 전면 1회');
 ok((await s.text()).includes('납입했어요') && JSON.parse(await s.get('jeokgeum.savings.v1'))[0].monthly === 500000, '저장 → 내 적금이 바로 나온다');
 await s.close();
 
