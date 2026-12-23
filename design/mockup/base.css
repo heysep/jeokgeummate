@@ -1,0 +1,19 @@
+@font-face{font-family:P;src:url(PretendardVariable.woff2);font-weight:45 920}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:P;background:#d9dce1;display:flex;gap:28px;padding:28px;width:max-content;color:var(--ink);font-size:16px;line-height:1.45;letter-spacing:-.02em;font-variant-numeric:tabular-nums;word-break:keep-all;-webkit-font-smoothing:antialiased}
+.ph{width:390px;height:844px;position:relative;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;flex:none}
+.top{height:91px;flex:none;padding:15px 24px 0 32px}
+.st{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:650;height:22px}
+.st svg{height:13px}
+.nv{display:flex;align-items:center;height:46px;margin:4px -14px 0 -18px;font-size:16px;font-weight:600;gap:8px}
+.nv svg{display:block}.nv .ic{width:22px;height:22px;border-radius:6px;background:#ffc42e;margin-left:6px;display:grid;place-items:center}
+.cap{margin-left:auto;height:34px;padding:0 12px;border-radius:17px;background:rgba(0,23,51,.05);display:flex;align-items:center;gap:10px}
+.cap i{width:1px;height:16px;background:rgba(0,23,51,.14)}
+.main{flex:1;min-height:0;overflow:hidden;padding:0 20px}
+.dock{position:absolute;left:0;right:0;bottom:0}
+.tb{width:326px;height:60px;margin:0 auto 12px;border-radius:30px;background:#fff;box-shadow:0 4px 20px rgba(0,20,50,.13);display:grid;grid-template-columns:repeat(4,1fr);padding:4px}
+.tb div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;line-height:15px;font-weight:600;color:#7a828d;border-radius:26px}
+.tb .on{color:var(--ink);font-weight:700}
+.tb svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.tb .on svg{fill:currentColor}
+.ad{height:96px;background:#fff;border-top:1px solid #eceef1;display:grid;place-items:center;font-size:13px;color:#8b939e}
+.ch{width:8px;height:8px;border:solid #b3bac3;border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:3px}
