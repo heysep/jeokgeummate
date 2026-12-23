@@ -138,6 +138,9 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .unlocked h2 { font-size: 18px; margin-bottom: 4px; }
 .unlocked .rows { margin-top: 6px; }
 .hint { font-size: 15px; }
+/* 전면광고 예고 — 이번 방문에서 이미 봤으면 없앤다. */
+.ad-note { font-size: 13px; line-height: 1.4; color: var(--sub); text-align: center; }
+.tabs-note { padding: 8px var(--gap) 0; text-align: left; }
 .note { margin-top: 6px; font-size: 14px; color: var(--sub); text-wrap: balance; }
 .series { max-height: 264px; overflow-y: auto; }
 .series li { display: flex; justify-content: space-between; gap: 12px; min-height: 40px; align-items: center; }

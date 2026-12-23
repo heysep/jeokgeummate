@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
-import { bumpInterstitial, preloadInterstitial } from './ads/interstitial';
+import { bumpInterstitial, msSinceInterstitial, preloadInterstitial } from './ads/interstitial';
 import { canShowRewarded, showRewarded } from './ads/rewarded';
 import { PushOptIn } from './components/PushOptIn';
 import { maybeAskReviewSettled, noteRewardedClosed } from './review';
@@ -544,6 +544,7 @@ function SavingsTab({
           <button className="btn-primary" onClick={saveToMine} disabled={m === 0 || n === 0}>
             내 적금에 저장
           </button>
+          {msSinceInterstitial() === null && <p className="ad-note">저장하면 광고가 한 번 나올 수 있어요</p>}
           {series ? (
             <SeriesList totals={savingsSeries(m, num(rate), n, tax)} />
           ) : (
@@ -949,8 +950,10 @@ export function App() {
     이미 다음 화면을 보고 있었다. 실측으로 요청 739건 중 노출은 336건(45%)이었다.
     받아 두기만 할 뿐 띄우지는 않는다 — 띄우는 건 bumpInterstitial의 몫이다.
   */
+  // 첫 화면과 경쟁하지 않게 4초 뒤에 받는다. 어차피 진입 8초 전에는 띄우지 않는다.
   useEffect(() => {
-    preloadInterstitial();
+    const timer = setTimeout(preloadInterstitial, 4_000);
+    return () => clearTimeout(timer);
   }, []);
   const [unlocked, setUnlocked] = useState<Unlocked>({});
   const unlock = (k: RewardKind, via: 'ad' | 'direct') => {
@@ -996,6 +999,7 @@ export function App() {
           </button>
         ))}
       </div>
+      {msSinceInterstitial() === null && <p className="ad-note tabs-note">탭을 바꾸면 광고가 한 번 나올 수 있어요</p>}
 
       {tab === '적금' &&
         (answer === null ? (
