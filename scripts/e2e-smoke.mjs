@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
-const PORT = 4729;
+const PORT = 4622;
 const BASE = `http://127.0.0.1:${PORT}`;
 // SDK 3.9.0 부터 토스 밖에서는 같은 상황을 「apps-in-toss 웹뷰 환경이 아니에요」로 던진다(3.0.x 의 ReactNativeWebView is not available 과 같은 뜻)
 const ALLOWED = [/ReactNativeWebView is not available/, /apps-in-toss 웹뷰 환경이 아니에요/, /Failed to load resource/];
@@ -15,6 +15,9 @@ const setInput = (page, i, v) => page.evaluate(({ idx, val }) => {
 }, { idx: i, val: v });
 const clickTab = (page, name) => page.evaluate((n) => {
   [...document.querySelectorAll('.tab')].find((t) => t.innerText.trim() === n)?.click();
+}, name);
+const clickBtn = (page, name) => page.evaluate((n) => {
+  [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === n)?.click();
 }, name);
 let browser;
 try {
@@ -36,13 +39,19 @@ try {
 
   ok((await text()).includes('적금 메이트'), '홈 타이틀');
 
+  // 첫 방문: 남의 예시 금액 대신 월 납입액부터 묻는다
+  ok((await text()).includes('한 달에 얼마 넣어요?') && !(await text()).includes('만기에 받는 돈'), '첫 방문은 월 납입액부터');
+  await page.type('.ask-input', '300000');
+  await clickBtn(page, '만기 금액 보기'); await wait(150);
+  await page.evaluate(() => { document.querySelector('.more').open = true; });
+
   // 적금(단리): 월 30만·연 3.5%·12개월·일반과세 → 이자 68,250, 세금 10,511, 총 3,657,739
   await setInput(page, 0, '300000'); await setInput(page, 1, '3.5'); await setInput(page, 2, '12'); await wait(150);
   ok((await text()).includes('3,657,739'), '적금 단리 만기액 (3,657,739원)');
   ok((await text()).includes('68,250'), '세전 이자 (68,250원)');
 
   // 세전 선택 시 총액 = 3,668,250
-  await page.evaluate(() => [...document.querySelectorAll('.chip')].find((c) => c.innerText === '세전')?.click());
+  await page.evaluate(() => [...document.querySelectorAll('.seg-btn')].find((c) => c.innerText === '세전')?.click());
   await wait(150);
   ok((await text()).includes('3,668,250'), '세전 만기액 (3,668,250원)');
 
@@ -62,12 +71,12 @@ try {
 
   // 내 적금 저장 + D-day
   await clickTab(page, '내 적금'); await wait(150);
-  await setInput(page, 0, '테스트적금');
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText === '적금 저장하기')?.click());
+  await setInput(page, 0, '300000'); await setInput(page, 4, '테스트적금'); await wait(100);
+  await clickBtn(page, '적금 저장');
   await wait(200);
   let t = await text();
   ok(t.includes('테스트적금'), '적금 저장됨');
-  ok(/D-\d+|D-day/.test(t), '만기 D-day 표시');
+  ok(/D-\d+|오늘 만기/.test(t), '만기 D-day 표시');
   await noBad('내 적금');
 
   // 리로드 영속성
@@ -80,7 +89,7 @@ try {
   await page.reload({ waitUntil: 'networkidle0' });
   await clickTab(page, '내 적금'); await wait(200);
   t = await text();
-  ok(t.includes('저장한 적금이 없어요'), '손상 localStorage → 빈 상태 복구');
+  ok(t.includes('가입한 적금을 넣어 주세요') && !t.includes('테스트적금'), '손상 localStorage → 빈 상태 복구');
   await noBad('손상 복구');
 
   ok(errs.length === 0, '콘솔 에러 0건' + (errs.length ? ' — ' + errs[0] : ''));

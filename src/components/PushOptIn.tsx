@@ -48,13 +48,13 @@ export function PushOptIn() {
       return (
         <button
           type="button"
-          className="push-optin-again"
+          className="btn-text push-again"
           onClick={() => {
             writeState('');
             setVisible(true);
           }}
         >
-          납입일 알림 받기
+          납입 알림 받기
         </button>
       );
     }
@@ -89,29 +89,17 @@ export function PushOptIn() {
     setVisible(false);
   };
 
-  /*
-    카드 형태를 쓴다.
-
-    한때 "광고처럼 보인다"는 이유로 한 줄짜리 텍스트 링크로 낮췄었는데,
-    카드 쪽이 낫다는 판단을 받아 되돌렸다. 대신 위치는 결과 아래에 둔다 —
-    맨 위에 있으면 이 카드가 첫 화면의 세로 3분의 1을 먹고 답을 밀어낸다.
-  */
   return (
-    <div className="push-optin" role="region" aria-label="납입 알림 받기">
-      <div className="push-optin-text">
-        <span className="push-optin-title">납입일 놓치지 않기</span>
-        <span className="push-optin-desc">매주 월요일 오전 9시에 이번 주 납입 예정 적금을 알려드려요.</span>
-      </div>
-      <div className="push-optin-actions">
-        <button type="button" className="push-optin-btn" onClick={subscribe}>
-          받기
-        </button>
-        <button type="button" className="push-optin-close" onClick={dismiss} aria-label="닫기">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </div>
+    <div className="push" role="region" aria-label="납입 알림 받기">
+      <span>매주 월요일 납입 알림</span>
+      <button type="button" className="push-btn" onClick={subscribe}>
+        받기
+      </button>
+      <button type="button" className="push-close" onClick={dismiss} aria-label="닫기">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
     </div>
   );
 }

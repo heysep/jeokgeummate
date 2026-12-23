@@ -1,371 +1,191 @@
+/* 2026-12-23 화면 덜어내기. 토큰 정본은 여기다. 라이트 전용(앱인토스). */
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 :root {
-  --gold: #b8860b;
-  --gold-deep: #8f6708;
-  --gold-soft: #f6ecd6;
-  --accent: #3182f6;
-  --bg: #fbf7ef;
-  --card: #ffffff;
-  --line: #e8dcc0;
-  --text: #221b0e;
-  --sub: #82724f;
+  --accent: #ffc42e; /* 주 버튼 한 곳에만. 글자는 먹색 */
+  --accent-press: #f2b30f;
+  --ink: #1a1917;
+  --sub: #5d5a53;
+  --soft: #f3f2ef;
+  --soft-press: #e8e6e1;
+  --line: #e6e4df;
+  --bg: #ffffff;
+  --gap: 20px;
+  --maxw: 480px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { background: var(--bg); color: var(--text); }
+html { color-scheme: light; overflow-x: hidden; }
 body {
-  font-family: 'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
-  word-break: keep-all;
-  -webkit-font-smoothing: antialiased;
+  background: var(--bg); color: var(--ink);
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
+  font-size: 16px; line-height: 1.5; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  word-break: keep-all; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
 }
-button { font-family: inherit; border: none; background: none; cursor: pointer; color: inherit; }
+button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+ul, ol { list-style: none; }
+svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.app { max-width: 480px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
-.hdr-title { font-size: 22px; font-weight: 800; }
-.hdr-sub { font-size: 14px; color: var(--sub); margin-top: 4px; }
+/* min-height 가 있어야 내용이 짧을 때 배너의 margin-top:auto 가 바닥까지 민다 */
+.app { max-width: var(--maxw); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; }
 
-.tabs { display: flex; gap: 4px; background: var(--gold-soft); border-radius: 14px; padding: 5px; }
-.tab {
-  flex: 1; min-width: 0; min-height: 56px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  border-radius: 10px; font-size: 12px; font-weight: 700; color: var(--sub); text-align: center;
-}
-.tab svg { width: 22px; height: 22px; }
-.tab.on { background: var(--card); color: var(--gold-deep); box-shadow: 0 1px 4px rgba(90, 66, 10, 0.14); }
+/* ---------- 탭 ---------- */
+.tabs { display: flex; gap: 4px; padding: 8px calc(var(--gap) - 10px) 0; }
+.tab { position: relative; min-height: 48px; padding: 0 10px; font-size: 18px; font-weight: 600; color: var(--sub); }
+.tab.on { font-weight: 800; color: var(--ink); }
+.tab.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; background: var(--ink); }
 
-.panel {
-  background: var(--card); border: 1px solid var(--line); border-radius: 18px;
-  padding: 20px; display: flex; flex-direction: column; gap: 14px;
-}
-/* 크로스 프로모션 — 결과 아래에서 인접 앱으로 보낸다 */
-.promo-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--gold-deep); }
-.promo { list-style: none; margin: -6px 0 -4px; padding: 0; }
-.promo li + li { border-top: 1px solid var(--line); }
-.promo-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  width: 100%; padding: 13px 2px; background: none; border: none; cursor: pointer;
-  font: inherit; font-size: 15px; font-weight: 500; text-align: left; color: inherit;
-}
-.promo-chev { flex: none; opacity: 0.45; font-size: 20px; line-height: 1; }
+/* ---------- 구역 ---------- */
+.block { padding: 24px var(--gap); display: flex; flex-direction: column; }
+.block + .block { border-top: 10px solid var(--soft); }
+h2 { font-size: 20px; font-weight: 750; line-height: 1.35; letter-spacing: -0.03em; text-wrap: balance; }
 
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 340px) { .grid2 { grid-template-columns: 1fr; } }
+/* ---------- 답 ---------- */
+.result { display: flex; flex-direction: column; }
+.result-label { font-size: 17px; font-weight: 600; }
+.big {
+  /* --em: 글자 폭 합계(BigNumber 가 센다). 화면 폭을 넘지 않는 가장 큰 크기 */
+  font-size: min(52px, calc((min(100vw, var(--maxw)) - var(--gap) * 2) / var(--em)));
+  font-weight: 800; line-height: 1.25; letter-spacing: -0.04em; white-space: nowrap;
+}
+.result-sub { font-size: 15px; color: var(--sub); text-wrap: balance; }
+.rows { margin-top: 16px; }
+.rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; padding: 4px 0; }
+.rows dt { color: var(--sub); }
+.rows dd { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.rows .strong dt { color: var(--ink); font-weight: 700; }
+.rows .strong dd { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
 
-.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-/* 답과 입력 사이의 경계 — 아래가 "바꿔보는 곳"임을 한 단어로 알린다 */
-.edit-head {
-  margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line);
-  font-size: 13px; font-weight: 700; color: var(--sub);
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+.more > summary {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  font-size: 15px; font-weight: 600; color: var(--sub);
 }
+.more > summary::after, .savings summary::after {
+  content: ''; width: 8px; height: 8px; flex: none; border: solid var(--sub); border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.more .rows { margin-top: 0; }
 
-.field-label {
-  font-size: 13px; font-weight: 700; color: var(--sub);
-  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; word-break: keep-all;
-}
-/* "3천만원" — 콤마를 세지 않고도 규모가 즉시 읽히게 하는 보조 표기 */
-.field-scale { font-size: 12px; font-weight: 600; color: var(--gold); }
-.field-wrap { position: relative; display: flex; align-items: center; }
-.field-input {
-  border: 1.5px solid var(--line); border-radius: 12px;
-  padding: 12px 14px; font-size: 16px; font-family: inherit;
-  background: #fffdf8; color: var(--text); outline: none;
-  width: 100%; min-height: 48px;
-  /* 그리드·플렉스 칸 안에서 내용 폭보다 작게 줄어들 수 있어야 한다.
-     이게 없으면 자식이 내재 폭을 고집해 칸 밖으로 밀려난다. */
-  min-width: 0;
-}
-.field-input:focus { border-color: var(--gold); }
-
-/**
- * 가입일(input[type=date]) — iOS WebView는 날짜 입력을 네이티브 컨트롤로 그려
- * `width: 100%`를 무시하고 내용 크기로 잡는다. 데스크톱 크롬에서는 재현되지 않지만
- * 실제 토스 앱(2열 grid2)에서 오른쪽으로 넘친다.
- * appearance를 끄고 폭을 직접 잡아야 칸 안에 들어온다.
- */
-.field-input[type='date'] {
-  -webkit-appearance: none;
-  appearance: none;
-  min-width: 0;
-  max-width: 100%;
-  /* iOS 기본 좌우 여백이 커서 값이 잘린다 */
-  padding-left: 12px; padding-right: 10px;
-}
-.field-input::-webkit-calendar-picker-indicator {
-  opacity: 0.5;
-  /* 아이콘이 값을 밀어내지 않도록 여백 제거 */
-  margin: 0; padding: 0; flex-shrink: 0;
-}
-/* 2열이 유지되는 좁은 폭에서는 아이콘을 접어 값이 온전히 보이게 한다 */
-@media (max-width: 400px) {
-  .field-input[type='date'] { font-size: 15px; padding-left: 10px; padding-right: 6px; }
-  .field-input[type='date']::-webkit-calendar-picker-indicator { display: none; }
-}
-.suffix {
-  position: absolute; right: 14px; font-size: 14px; font-weight: 600; color: var(--sub); pointer-events: none;
-}
-.field-wrap .field-input { padding-right: 52px; }
-
-.chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip {
-  min-height: 44px; padding: 0 14px; border-radius: 999px;
-  border: 1.5px solid var(--line); font-size: 13px; font-weight: 700; color: var(--sub);
-  background: #fffdf8;
-}
-.chip.on { border-color: var(--gold); background: var(--gold-soft); color: var(--gold-deep); }
-
-.result {
-  background: var(--gold); border-radius: 14px; padding: 18px;
-  display: flex; flex-direction: column; gap: 8px;
-}
-.result-title { font-size: 13px; font-weight: 700; color: #f3e3bb; }
-.result-big { font-size: 26px; font-weight: 900; color: #fff; }
-.result-rows { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid rgba(255, 255, 255, 0.25); padding-top: 10px; }
-.result-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #fdf4dd; }
-.result-row span:last-child { font-weight: 700; color: #fff; text-align: right; }
-
-.btn-primary {
-  min-height: 48px; border-radius: 12px; background: var(--accent); color: #fff;
-  font-size: 15px; font-weight: 800;
-}
-.btn-primary:active { opacity: 0.85; }
-
-/* 결과 복사 — 저장 CTA 바로 아래의 보조 버튼이라 테두리만 있는 톤으로 뺀다 */
-.copy-btn {
+/* ---------- 버튼 ---------- */
+.ctas { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.btn-primary, .btn-soft {
+  width: 100%; min-height: 54px; padding: 0 16px; border-radius: 16px; font-size: 17px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 46px; border-radius: 12px;
-  border: 1.5px solid var(--line); background: var(--card); color: var(--gold-deep);
-  font-size: 14px; font-weight: 700;
 }
-.copy-btn svg { width: 20px; height: 20px; }
-.copy-btn:active { background: var(--gold-soft); }
+.btn-primary { background: var(--accent); }
+.btn-primary:active { background: var(--accent-press); }
+.btn-soft { background: var(--soft); }
+.btn-soft:active { background: var(--soft-press); }
+.btn-primary:disabled, .btn-soft:disabled { background: var(--soft); color: var(--sub); cursor: default; }
+.btn-text { min-height: 48px; font-weight: 600; color: var(--sub); }
 
-.empty { font-size: 14px; color: var(--sub); text-align: center; padding: 10px 0; }
-
-.saving-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.saving-item {
-  border: 1px solid var(--line); border-radius: 14px; padding: 14px;
-  display: flex; flex-direction: column; gap: 6px; background: #fffdf8; position: relative;
+/* ---------- 입력 ---------- */
+.field { padding-bottom: 8px; }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
+.field-label { font-weight: 600; white-space: nowrap; }
+.field-box {
+  flex: 0 1 200px; min-width: 0; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--soft);
+  display: flex; align-items: center; gap: 3px; font-size: 18px; font-weight: 700;
 }
-.saving-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.saving-name { font-size: 15px; font-weight: 800; }
-.dday {
-  font-size: 12px; font-weight: 800; color: var(--accent);
-  background: #e8f1fe; border-radius: 999px; padding: 4px 10px;
-}
-.dday.done { color: var(--sub); background: var(--gold-soft); }
-.saving-meta { font-size: 13px; color: var(--sub); }
-.btn-del {
-  align-self: flex-end; min-height: 44px; min-width: 64px; border-radius: 10px;
-  font-size: 13px; font-weight: 700; color: #c2410c; background: #fdeee4;
-}
-
-.slider-field { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.field-box:focus-within { box-shadow: inset 0 0 0 2px var(--ink); }
+.field-input { width: 100%; min-width: 0; height: 48px; border: 0; background: none; text-align: right; }
+.field-input:focus-visible, .ask-input:focus-visible { outline-color: transparent; }
+.field-input::placeholder, .ask-input::placeholder { color: #8d897f; }
+.suffix { white-space: nowrap; }
 /*
-  지나온 구간을 채운다. 트랙이 한 가지 색이면 손잡이 위치만 보이고 "범위의 어디쯤인지"가
-  안 읽힌다. --fill은 SliderField가 값에서 계산해 인라인으로 넘긴다.
-  터치 영역은 44px을 지키되 트랙 자체는 얇게 유지한다.
+  가입일(input[type=date]) — iOS WebView는 날짜 입력을 네이티브 컨트롤로 그려 `width: 100%`를 무시하고
+  내용 크기로 잡는다. appearance를 끄고 폭을 직접 잡아야 칸 안에 들어온다(실제 토스 앱에서 넘쳤다).
 */
-.slider {
-  -webkit-appearance: none; appearance: none; width: 100%; outline: none;
-  /* 손가락이 닿는 높이는 44px, 눈에 보이는 트랙은 4px — 트랙은 의사요소가 그린다.
-     요소 자체에 padding을 주고 background-clip으로 자르면 트랙이 통째로 사라진다(실측). */
-  height: 44px; margin: -20px 0; background: transparent;
-}
+.field-input[type='date'] { -webkit-appearance: none; appearance: none; max-width: 100%; font-size: 17px; }
+.field-input::-webkit-date-and-time-value { text-align: right; }
+.field-input::-webkit-datetime-edit { text-align: right; }
+.field-input::-webkit-calendar-picker-indicator { margin: 0 0 0 6px; padding: 0; }
+
+/* 손가락이 닿는 높이는 44px, 눈에 보이는 트랙은 4px — 트랙은 의사요소가 그린다. --fill 은 Field 가 넘긴다 */
+.slider { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: -8px 0; background: transparent; }
 .slider::-webkit-slider-runnable-track {
-  height: 4px; border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--gold) 0%, var(--gold) var(--fill, 0%),
-    var(--gold-soft) var(--fill, 0%), var(--gold-soft) 100%
-  );
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--ink) var(--fill, 0%), var(--line) var(--fill, 0%));
 }
-.slider::-moz-range-track { height: 4px; border-radius: 999px; background: var(--gold-soft); }
-.slider::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--gold); }
-.slider:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 999px; }
+.slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+.slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--ink); }
 .slider::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%;
-  background: var(--gold); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(90, 66, 10, 0.3);
-  /* 트랙(4px) 한가운데에 손잡이(24px)를 맞춘다: (4 - 24) / 2 */
-  margin-top: -10px;
+  -webkit-appearance: none; appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%;
+  background: var(--ink); border: 0;
 }
-.slider::-moz-range-thumb {
-  width: 22px; height: 22px; border-radius: 50%; background: var(--gold); border: 3px solid #fff;
-}
+.slider::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 0; }
 
-.chart { display: flex; flex-direction: column; gap: 6px; }
-.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.chart-title { font-size: 13px; font-weight: 700; color: var(--sub); }
-.chart-note { font-size: 12px; color: var(--sub); }
-.chart-svg { width: 100%; height: auto; display: block; }
-.chart-axis { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--sub); }
+.seg { flex: 0 1 260px; display: flex; padding: 3px; border-radius: 14px; background: var(--soft); }
+.seg-btn { flex: 1 1 auto; min-height: 44px; padding: 0 8px; border-radius: 11px; font-size: 15px; font-weight: 600; color: var(--sub); }
+.seg-btn.on { background: var(--bg); color: var(--ink); font-weight: 750; }
 
-.note {
-  display: flex; flex-direction: column; gap: 4px;
-  background: var(--gold-soft); border-radius: 14px; padding: 14px;
-}
-.note-title { font-size: 12px; font-weight: 700; color: var(--gold-deep); }
-.note-big { font-size: 28px; font-weight: 900; color: var(--gold-deep); }
-.note-unit { font-size: 13px; font-weight: 700; color: var(--sub); }
-.note-body { font-size: 13px; color: var(--sub); line-height: 1.6; }
+/* ---------- 첫 질문 ---------- */
+.ask { padding: 36px var(--gap) 24px; }
+.ask h2 { font-size: 28px; font-weight: 800; }
+.ask-box { margin-top: 20px; display: flex; align-items: center; gap: 4px; border-bottom: 2px solid var(--ink); font-size: 40px; cursor: text; font-weight: 800; letter-spacing: -0.04em; }
+.ask-input { min-width: 0; max-width: calc(100% - 44px); height: 68px; border: 0; background: none; }
+.quick { margin: 16px 0 28px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.quick button { min-height: 48px; border-radius: 14px; background: var(--soft); font-weight: 700; }
+.quick button:active { background: var(--soft-press); }
 
-.progress { display: flex; flex-direction: column; gap: 5px; }
-.progress-bar { height: 8px; border-radius: 999px; background: var(--gold-soft); overflow: hidden; }
-.progress-fill { display: block; height: 100%; border-radius: 999px; background: var(--gold); }
-.progress-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--sub); }
+/* ---------- 광고로 연 내용 ---------- */
+.unlocked { padding: 10px 0 14px; }
+.unlocked h2 { font-size: 18px; margin-bottom: 4px; }
+.unlocked .rows { margin-top: 6px; }
+.hint { font-size: 15px; }
+.note { margin-top: 6px; font-size: 14px; color: var(--sub); text-wrap: balance; }
+.series { max-height: 264px; overflow-y: auto; }
+.series li { display: flex; justify-content: space-between; gap: 12px; min-height: 40px; align-items: center; }
+.series li span { white-space: nowrap; }
+.series li span:first-child { color: var(--sub); }
+.series li span:last-child { font-weight: 700; }
 
-.saving-rows { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
-.saving-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--sub); }
-.saving-row span:last-child { font-weight: 700; color: var(--text); text-align: right; }
-.saving-row.strong span { font-size: 14px; font-weight: 800; color: var(--gold-deep); }
+/* ---------- 내 적금 ---------- */
+.home-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.home-top h2 { min-width: 0; overflow-wrap: anywhere; }
+.dday { font-size: 17px; font-weight: 700; white-space: nowrap; }
+.bar { height: 8px; margin-top: 18px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 4px; background: var(--ink); }
+.bar + .rows { margin-top: 8px; }
+.savings { margin-top: -10px; }
+.savings summary { min-height: 68px; padding: 10px 0; display: flex; align-items: center; gap: 12px; }
+.saving-name { flex: 1; min-width: 0; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.saving-name small { display: block; font-size: 14px; font-weight: 500; color: var(--sub); }
+.savings summary strong { font-size: 17px; white-space: nowrap; }
+.savings .rows { margin-top: 0; }
+.form-title { margin-bottom: 10px; }
 
-/* 리워드 광고로 여는 월별 추이. 길어질 수 있어 자체 스크롤을 준다 — 목록 전체가 밀리지 않게. */
-.saving-series { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
-.saving-series-cap { font-size: 12px; font-weight: 700; color: var(--sub); }
-.saving-series-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
-.saving-series-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--sub); }
-.saving-series-list li span:last-child { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+/* ---------- 알림·면책 ---------- */
+.push { margin: 0 var(--gap); min-height: 60px; border-top: 1px solid var(--line); display: flex; align-items: center; font-weight: 600; }
+.push > span { flex: 1; min-width: 0; }
+.push-btn { min-height: 44px; padding: 0 14px; font-weight: 750; }
+.push-close { width: 44px; height: 44px; margin-right: -13px; display: grid; place-items: center; color: var(--sub); }
+.push-again { margin: 0 var(--gap); }
+.disclaimer { padding: 12px var(--gap) 24px; font-size: 13px; color: var(--sub); }
+.disclaimer span { display: inline-block; }
 
-.strip {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left;
-  background: var(--gold-soft); border-radius: 14px; padding: 14px 16px; min-height: 56px; width: 100%;
-}
-.strip-name { font-size: 15px; font-weight: 800; color: var(--gold-deep); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strip-meta { font-size: 13px; font-weight: 700; color: var(--sub); flex-shrink: 0; }
-
-/**
- * 배너는 화면 하단에 붙여 둔다.
- *
- * 문서 맨 아래에 그냥 두면 스크롤해야 보인다. 이 앱은 결과가 첫 화면에 다 나오는
- * 계산기라 스크롤할 이유가 없고, 중앙 세션이 16초다. 실측: DAU 166명인 날
- * 광고 노출이 1건이었다(165명은 배너를 본 적조차 없음).
- *
- * fixed가 아니라 sticky인 이유 — sticky는 문서 흐름에서 자기 자리를 그대로
- * 차지한다. 그래서 마지막 콘텐츠나 CTA를 덮지 않고, 여백을 따로 계산해 줄
- * 필요도 없다. 조상에 overflow:hidden이 없어야 동작하는데 .app에는 없다.
- */
+/*
+  배너는 화면 하단에 붙여 둔다. 문서 맨 아래에 그냥 두면 스크롤해야 보인다.
+  fixed 가 아니라 sticky 인 이유 — 문서 흐름에서 자기 자리를 차지해 마지막 내용을 덮지 않는다.
+  sticky 는 붙잡아 둘 뿐 밀어내지 못하므로, 내용이 짧을 때는 margin-top:auto 가 바닥까지 민다.
+*/
 .ad-banner {
-  position: sticky;
-  bottom: 0;
-  z-index: 20;
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  /**
-   * margin-top: auto — sticky는 요소를 **붙잡아 둘 뿐 밀어내지 못한다**.
-   * 콘텐츠가 한 화면보다 짧아 스크롤이 없으면 배너가 콘텐츠 바로 뒤,
-   * 화면 중간에 떠 있게 된다. 실측: 390×844에서 '내 적금' 빈 상태일 때 56px 떴다
-   * (390×700에서는 스크롤이 생겨 안 드러났다 — 뷰포트가 클수록 위험하다).
-   * flex column인 .app에서 auto가 남은 공간을 전부 먹어 배너를 바닥까지 민다.
-   * 콘텐츠가 길면 auto가 0이 되고 그때부터 sticky가 일한다.
-   *
-   * 좌우 -20px / 아래 -40px은 .app 패딩을 상쇄해 화면 끝까지 채우기 위한 것.
-   * 아래 패딩을 상쇄하지 않으면 스크롤 끝에서 그만큼 위에 멈춘다.
-   */
-  margin: auto -20px -40px;
-  padding: 6px 20px calc(6px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg);
-  border-top: 1px solid var(--line);
+  position: sticky; bottom: 0; z-index: 20; margin-top: auto;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 6px var(--gap) calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg); border-top: 1px solid var(--line);
 }
-/* 콘텐츠가 짧아도 .app이 화면을 채워야 margin-top: auto가 밀어낼 공간을 갖는다 */
-.app { min-height: 100dvh; }
-.ad-banner-label { font-size: 11px; color: var(--sub); }
+.ad-banner-label { font-size: 13px; line-height: 18px; text-align: center; color: var(--sub); }
 
-.disclaimer { font-size: 12px; color: #7f704f; line-height: 1.6; }
-
-/* ---------- 푸시 동의 유도 배너 ---------- */
-/* 알림 권유 카드 — 위치는 결과 아래다(위에 두면 답을 화면 밖으로 밀어낸다) */
-.push-optin {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 12px 14px; border-radius: 14px;
-  background: var(--gold-soft); border: 1px solid var(--line);
+@media (max-width: 350px) {
+  :root { --gap: 16px; }
+  .field-box { flex-basis: 180px; }
+  .seg { flex-basis: 230px; }
+  .seg-btn { padding: 0 6px; }
+  .quick { gap: 6px; }
 }
-.push-optin-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.push-optin-title { font-size: 14px; font-weight: 700; color: var(--gold-deep); }
-.push-optin-desc { font-size: 12px; color: var(--sub); line-height: 1.45; }
-.push-optin-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-.push-optin-btn {
-  min-height: 36px; padding: 0 14px; border-radius: 10px;
-  background: var(--accent); color: #fff; font-size: 13px; font-weight: 700;
-}
-.push-optin-close {
-  width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
-  color: var(--sub); border-radius: 8px;
-}
-
-/* 리워드 광고 보너스 — 금리 비교 */
-.bonus-cta {
-  min-height: 48px; border-radius: 14px; width: 100%;
-  border: 1.5px dashed var(--gold); color: var(--gold-deep);
-  background: transparent; font-size: 14px; font-weight: 700;
-}
-.bonus-cta:disabled { opacity: 0.5; }
-.rate-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 10px; }
-.rate-row { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 8px; font-size: 14px; }
-.rate-pct { color: var(--sub); white-space: nowrap; }
-.rate-delta { font-size: 11px; margin-left: 4px; }
-.rate-total { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
-.rate-diff { grid-column: 2; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
-.rate-diff.up { color: #0f9d58; }
-.rate-diff.down { color: #d93025; }
-
-/* 알림 제안을 닫아도 다시 열 수 있게 남기는 줄 */
-.push-optin-again {
-  display: block;
-  width: 100%;
-  margin: 8px 0 0;
-  padding: 12px;
-  background: none;
-  border: none;
-  color: var(--accent, #B8860B);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-/* ── 보상형 「다음 한 걸음」 ───────────────────────────── */
-.next-steps { display: flex; flex-direction: column; gap: 10px; }
-.next-head { font-size: 13px; font-weight: 700; color: var(--sub); }
-.next-item { display: flex; flex-direction: column; gap: 6px; }
-.next-preview { font-size: 13px; color: var(--sub); line-height: 1.5; word-break: keep-all; }
-.reward-cta { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; word-break: keep-all; }
-.ad-badge {
-  flex-shrink: 0; font-size: 10px; font-weight: 800; letter-spacing: 0.04em;
-  color: var(--gold-deep); background: var(--gold-soft); border-radius: 4px; padding: 2px 5px;
-}
-.next-panel {
-  display: flex; flex-direction: column; gap: 10px;
-  border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: #fffdf8;
-}
-.next-panel-title { font-size: 14px; font-weight: 800; color: var(--gold-deep); }
-.next-panel-sub { font-size: 13px; color: var(--sub); }
-.next-hint { font-size: 13px; color: var(--sub); word-break: keep-all; }
-.next-notice { font-size: 12px; color: var(--sub); line-height: 1.5; word-break: keep-all; }
-.result-rows.plain { border-top: 1px solid var(--line); }
-.result-rows.plain .result-row { color: var(--sub); }
-.result-rows.plain .result-row span:last-child { color: var(--text); }
-.result-rows.plain .result-row small { font-size: 11px; }
-.result-row.strong span { font-weight: 800; }
-.result-rows.plain .result-row.strong span:first-child { color: var(--text); }
-
-/* ── 재방문 첫 화면(내 적금 맨 위) ─────────────────────── */
-.home {
-  display: flex; flex-direction: column; gap: 10px;
-  background: var(--gold); border-radius: 14px; padding: 18px; color: #fff;
-}
-.home-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.home-name { font-size: 15px; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-date { font-size: 12px; color: #f3e3bb; flex-shrink: 0; }
-.home-dday { font-size: 26px; font-weight: 900; }
-.paycheck {
-  display: flex; align-items: center; gap: 10px; min-height: 48px; width: 100%;
-  border-radius: 12px; padding: 0 14px; text-align: left;
-  background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 14px; font-weight: 700;
-}
-.paycheck.on { background: #fff; color: var(--gold-deep); }
-.paycheck-box {
-  width: 24px; height: 24px; border-radius: 7px; flex-shrink: 0;
-  border: 1.8px solid currentColor; display: flex; align-items: center; justify-content: center;
-}
-.paycheck-box svg { width: 18px; height: 18px; }
-.home .next-item .next-preview { color: #fdf4dd; }
-.home .reward-cta { border-color: #fff; color: #fff; }
-.home .ad-badge { background: rgba(255, 255, 255, 0.22); color: #fff; }
-.home .next-panel { color: var(--text); }
