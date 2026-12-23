@@ -1,4 +1,5 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { BannerAd } from './ads/BannerAd';
 import { AD_GROUP_ID } from './ads/config';
 import { preloadInterstitial, showAnnouncedInterstitial } from './ads/interstitial';
@@ -30,13 +31,20 @@ import {
   type SavedSaving,
 } from './core/storage';
 import { logClick, logScreen } from './log';
+import bagArt from './assets/bag.webp';
+import bankArt from './assets/bank.webp';
+import capArt from './assets/cap.webp';
+import plantArt from './assets/plant.webp';
+import seedArt from './assets/seed.webp';
+import targetArt from './assets/target.webp';
+import tripArt from './assets/trip.webp';
 
 const TABS = ['적금', '목표', '예금', '내 적금'] as const;
 type Tab = (typeof TABS)[number];
 
 const TAX_MODES: { key: TaxMode; label: string }[] = [
-  { key: 'pre', label: '세전' },
-  { key: 'general', label: '일반 15.4%' },
+  { key: 'pre', label: '세금 떼기 전' },
+  { key: 'general', label: '세금 15.4%' },
   { key: 'exempt', label: '비과세' },
 ];
 
@@ -56,11 +64,12 @@ function dateKo(iso: string): string {
   return y && m && d ? `${y}년 ${m}월 ${d}일` : iso;
 }
 
-const TAX_NOTE: Record<TaxMode, string> = { pre: '세금 떼기 전', general: '세금 뗀 금액', exempt: '비과세' };
-
-/** 큰 숫자 바로 아래 한 줄 — 무슨 조건으로 계산한 값인지. */
-function basis(ratePct: number, months: number, mode: TaxMode, compound = false): string {
-  return `연 ${ratePct}% ${compound ? '월복리' : '단리'}, ${months}개월, ${TAX_NOTE[mode]}`;
+/** 문장 속 금액. 만원 단위로 떨어지면 「50만원」, 아니면 원 단위 그대로 */
+function manWon(n: number): string {
+  if (n < 10_000 || n % 10_000 !== 0) return won(n);
+  const eok = Math.floor(n / 100_000_000);
+  const man = (n % 100_000_000) / 10_000;
+  return `${[eok > 0 && `${eok.toLocaleString('ko-KR')}억`, man > 0 && `${man.toLocaleString('ko-KR')}만`].filter(Boolean).join(' ')}원`;
 }
 
 /** 정수 문자열에 천단위 콤마를 넣는다. 소수점 뒤는 건드리지 않는다. */
@@ -77,19 +86,15 @@ interface SliderRange {
   step: number;
 }
 
-/**
- * 이름 왼쪽, 값 오른쪽인 입력 줄. slider 를 주면 아래에 슬라이더가 붙는다.
- * 슬라이더는 입력칸과 같은 상태를 즉시 갱신하므로 드래그하는 동안 결과가 다시 계산된다.
- * 직접 타이핑한 값이 슬라이더 상한을 넘어도 자르지 않는다 — 슬라이더는
- * "흔한 범위"일 뿐 허용 한계가 아니다.
- */
+const digits = (v: string) => v.replace(/[^0-9.]/g, '').slice(0, 13);
+
+/** 이름 왼쪽, 값 오른쪽인 입력 줄. */
 function Field({
   label,
   value,
   onChange,
   suffix,
   money = false,
-  slider,
 }: {
   label: string;
   value: string;
@@ -97,47 +102,137 @@ function Field({
   suffix: string;
   /** 금액 칸이면 천단위 콤마로 보여준다 */
   money?: boolean;
-  slider?: SliderRange;
 }) {
-  const knob = slider ? Math.min(Math.max(num(value), slider.min), slider.max) : 0;
-  // 지나온 구간을 채워 현재 위치가 범위의 어디쯤인지 보이게 한다.
-  const pct = slider ? ((knob - slider.min) / (slider.max - slider.min)) * 100 : 0;
   return (
-    <div className="field">
-      <label className="field-row">
-        <span className="field-label">{label}</span>
-        <span className="field-box">
-          <input
-            className="field-input"
-            inputMode={money ? 'numeric' : 'decimal'}
-            placeholder="0"
-            /*
-              상태에는 콤마 없는 원본을 두고 화면에만 콤마를 넣는다.
-              slice(0, 13)은 콤마를 넣기 **전** 원본에 걸어야 한다. 표시값에 걸면
-              콤마가 글자 수를 잡아먹어 실제 한도가 조용히 줄어든다.
-            */
-            value={money ? group(value) : value}
-            onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, '').slice(0, 13))}
-          />
-          <span className="suffix">{suffix}</span>
-        </span>
-      </label>
-      {slider && (
+    <label className="field-row">
+      <span className="field-label">{label}</span>
+      <span className="field-box">
         <input
-          className="slider"
-          type="range"
-          aria-label={`${label} 슬라이더`}
-          {...slider}
-          value={knob}
-          style={{ '--fill': `${pct}%` } as CSSProperties}
-          onChange={(e) => onChange(e.target.value)}
+          className="field-input"
+          inputMode={money ? 'numeric' : 'decimal'}
+          placeholder="0"
+          /*
+            상태에는 콤마 없는 원본을 두고 화면에만 콤마를 넣는다.
+            slice(0, 13)은 콤마를 넣기 **전** 원본에 걸어야 한다. 표시값에 걸면
+            콤마가 글자 수를 잡아먹어 실제 한도가 조용히 줄어든다.
+          */
+          value={money ? group(value) : value}
+          onChange={(e) => onChange(digits(e.target.value))}
         />
-      )}
-    </div>
+        <span className="suffix">{suffix}</span>
+      </span>
+    </label>
   );
 }
 
-function Seg<T extends string>({
+/** 아래에서 올라오는 입력창. 문장 속 값을 눌렀을 때만 연다. */
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [kb, setKb] = useState(0);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current();
+    };
+    // iOS 는 키보드가 올라와도 fixed 요소를 밀어 올리지 않는다 — 가려진 만큼 직접 올린다
+    const vv = window.visualViewport;
+    const fit = () => {
+      if (vv) setKb(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    };
+    document.addEventListener('keydown', key);
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', key);
+      vv?.removeEventListener('resize', fit);
+      vv?.removeEventListener('scroll', fit);
+      document.body.style.overflow = '';
+      before?.focus();
+    };
+  }, []);
+  return createPortal(
+    <div className="dim" style={{ paddingBottom: kb }}>
+      <button className="dim-close" aria-label="닫기" onClick={onClose} />
+      <div ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/** 문장 속 숫자. 누르면 입력창이 열리고, 바꾸는 동안 뒤의 답이 바로 다시 계산된다. */
+function NumVal({
+  label,
+  text,
+  value,
+  onChange,
+  suffix,
+  money = false,
+  slider,
+}: {
+  label: string;
+  text: string;
+  value: string;
+  onChange: (v: string) => void;
+  suffix: string;
+  money?: boolean;
+  /** 「흔한 범위」일 뿐 허용 한계가 아니다. 직접 넣은 값은 상한을 넘어도 자르지 않는다 */
+  slider: SliderRange;
+}) {
+  const [open, setOpen] = useState(false);
+  const knob = Math.min(Math.max(num(value), slider.min), slider.max);
+  const shown = money ? group(value) : value;
+  return (
+    <>
+      <button className="val" aria-label={`${label} ${text}, 바꾸기`} onClick={() => setOpen(true)}>
+        {text}
+      </button>
+      {open && (
+        <Sheet title={label} onClose={() => setOpen(false)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setOpen(false);
+            }}
+          >
+            <label className="ask-box">
+              <input
+                className="ask-input"
+                inputMode={money ? 'numeric' : 'decimal'}
+                enterKeyHint="done"
+                aria-label={label}
+                placeholder="0"
+                style={{ width: `${textEm(shown || '0')}em` }}
+                value={shown}
+                onChange={(e) => onChange(digits(e.target.value))}
+              />
+              <span>{suffix}</span>
+            </label>
+            <input
+              className="slider"
+              type="range"
+              aria-label={`${label} 슬라이더`}
+              {...slider}
+              value={knob}
+              style={{ '--fill': `${((knob - slider.min) / (slider.max - slider.min)) * 100}%` } as CSSProperties}
+              onChange={(e) => onChange(e.target.value)}
+            />
+            <button className="btn-primary">확인</button>
+          </form>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** 문장 속 고르기. 하나를 누르면 바로 닫힌다. */
+function PickVal<T extends string>({
   label,
   options,
   value,
@@ -148,28 +243,53 @@ function Seg<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const text = options.find((o) => o.key === value)?.label ?? '';
   return (
-    <div className="field-row">
-      <span className="field-label">{label}</span>
-      <div className="seg" role="radiogroup" aria-label={label}>
-        {options.map((o) => (
-          <button
-            key={o.key}
-            role="radio"
-            aria-checked={value === o.key}
-            className={`seg-btn${value === o.key ? ' on' : ''}`}
-            onClick={() => onChange(o.key)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <>
+      <button className="val" aria-label={`${label} ${text}, 바꾸기`} onClick={() => setOpen(true)}>
+        {text}
+      </button>
+      {open && (
+        <Sheet title={label} onClose={() => setOpen(false)}>
+          <div className="picks" role="radiogroup" aria-label={label}>
+            {options.map((o) => (
+              <button
+                key={o.key}
+                role="radio"
+                aria-checked={value === o.key}
+                className="pick"
+                onClick={() => {
+                  onChange(o.key);
+                  setOpen(false);
+                }}
+              >
+                {o.label}
+                {value === o.key && (
+                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m5 12.5 4.5 4.5L19 7.5" />
+                  </svg>
+                )}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }
 
-function TaxPicker({ mode, onChange }: { mode: TaxMode; onChange: (m: TaxMode) => void }) {
-  return <Seg label="세금" options={TAX_MODES} value={mode} onChange={onChange} />;
+const RATE = { suffix: '%', slider: { min: 0, max: 10, step: 0.1 } };
+const MONTHS = { suffix: '개월', slider: { min: 1, max: 60, step: 1 } };
+
+/** 화면 맨 위 문장. 그림은 오른쪽에 띄운다. */
+function Head({ art, children }: { art: string; children: ReactNode }) {
+  return (
+    <header className="head">
+      <img src={art} width="96" height="96" alt="" />
+      <h2>{children}</h2>
+    </header>
+  );
 }
 
 /** 굵은 숫자 글자열의 폭(em). 한 줄에 들어갈 크기를 정하는 데 쓴다. */
@@ -210,30 +330,12 @@ function More({ children }: { children: ReactNode }) {
   );
 }
 
-function Result({
-  label,
-  big,
-  sub,
-  rows,
-  more,
-}: {
-  label: string;
-  big: string;
-  sub: string;
-  rows?: [string, string][];
-  more?: [string, string][];
-}) {
+function Result({ label, big, rows }: { label: string; big: string; rows: [string, string][] }) {
   return (
     <div className="result">
       <span className="result-label">{label}</span>
       <BigNumber value={big} />
-      <span className="result-sub">{sub}</span>
-      {rows && <Rows rows={rows} />}
-      {more && (
-        <More>
-          <Rows rows={more} />
-        </More>
-      )}
+      <Rows rows={rows} />
     </div>
   );
 }
@@ -269,6 +371,13 @@ function SeriesList({ totals, name }: { totals: number[]; name?: string }) {
 type RewardKind = 'early' | 'tax' | 'early_home';
 type Unlocked = Partial<Record<RewardKind, boolean>>;
 
+const REWARD_ICONS = {
+  early:
+    'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM7.4 9h1.7l1 4 1.1-4h1.6l1.1 4 1-4h1.7l-1.9 6.5h-1.6L12 11.7l-1.1 3.8H9.3z',
+  tax: 'M4 20V10h6v10zM14 20V4h6v16z',
+  series: 'M7 2.5h2V5h6V2.5h2V5h3v16H4V5h3zM6.5 10v8.5h11V10z',
+};
+
 /**
  * 보상형 버튼. 이름에 무엇이 열리는지를 쓴다.
  * 토스 앱 밖·구버전처럼 광고를 띄울 수 없으면 「광고 보고」 없이 바로 연다.
@@ -276,9 +385,11 @@ type Unlocked = Partial<Record<RewardKind, boolean>>;
  */
 function RewardCta({
   label,
+  icon,
   onOpen,
 }: {
   label: string;
+  icon: keyof typeof REWARD_ICONS;
   /** via: 'direct' 는 광고 미지원이라 바로 연 경우. 'ad' 는 광고 경로(실패 시 fail-open 포함) */
   onOpen: (via: 'ad' | 'direct') => void;
 }) {
@@ -300,8 +411,14 @@ function RewardCta({
     });
   };
   return (
-    <button className="btn-soft reward-cta" onClick={click} disabled={loading}>
-      {loading ? '불러오는 중' : ad ? `광고 보고 ${label}` : label}
+    <button className="line reward-cta" onClick={click} disabled={loading}>
+      <span className="badge">
+        <svg className="solid" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path fillRule="evenodd" d={REWARD_ICONS[icon]} />
+        </svg>
+      </span>
+      <b>{label}</b>
+      <span className="pill">{loading ? '불러오는 중' : ad ? '광고 보고 열기' : '열기'}</span>
     </button>
   );
 }
@@ -375,45 +492,47 @@ function AskMonthly({ onAnswer }: { onAnswer: (monthly: string) => void }) {
   const [v, setV] = useState('');
   const announced = useAdAnnounce();
   return (
-    <form
-      className="ask"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (num(v) === 0) return;
-        onAnswer(v);
-        showAnnouncedInterstitial(announced);
-      }}
-    >
-      <h2>한 달에 얼마 넣어요?</h2>
-      <label className="ask-box">
-        <input
-          className="ask-input"
-          inputMode="numeric"
-          enterKeyHint="done"
-          aria-label="월 납입액"
-          placeholder="0"
-          style={{ width: `${textEm(group(v) || '0')}em` }}
-          value={group(v)}
-          onChange={(e) => setV(e.target.value.replace(/[^0-9]/g, '').slice(0, 13))}
-        />
-        <span>원</span>
-      </label>
-      <div className="quick">
-        {[10, 30, 50, 70].map((man) => (
-          <button
-            key={man}
-            type="button"
-            aria-pressed={num(v) === man * 10_000}
-            onClick={() => setV(String(man * 10_000))}
-          >
-            {man}만원
-          </button>
-        ))}
-      </div>
-      <button className="btn-primary" disabled={num(v) === 0}>
-        {announced ? '광고 보고 만기 금액 보기' : '만기 금액 보기'}
-      </button>
-    </form>
+    <section>
+      <Head art={seedArt}>한 달에 얼마 넣어요?</Head>
+      <form
+        className="card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (num(v) === 0) return;
+          onAnswer(v);
+          showAnnouncedInterstitial(announced);
+        }}
+      >
+        <label className="ask-box">
+          <input
+            className="ask-input"
+            inputMode="numeric"
+            enterKeyHint="done"
+            aria-label="월 납입액"
+            placeholder="0"
+            style={{ width: `${textEm(group(v) || '0')}em` }}
+            value={group(v)}
+            onChange={(e) => setV(e.target.value.replace(/[^0-9]/g, '').slice(0, 13))}
+          />
+          <span>원</span>
+        </label>
+        <div className="quick">
+          {[10, 30, 50, 70].map((man) => (
+            <button
+              key={man}
+              type="button"
+              aria-pressed={num(v) === man * 10_000}
+              onClick={() => setV(String(man * 10_000))}
+            >
+              {man}만원
+            </button>
+          ))}
+        </div>
+        <button className="btn-primary" disabled={num(v) === 0}>
+          {announced ? '광고 보고 만기 금액 보기' : '만기 금액 보기'}
+        </button>
+      </form>
+    </section>
   );
 }
 
@@ -501,55 +620,75 @@ function SavingsTab({
 
   return (
     <section>
-      {/* 답 → 광고로 여는 덤 → 바꿔 보기 → 저장 순서. 답을 본 다음에 조건을 바꾼다. */}
-      <div className="block">
+      <Head art={seedArt}>
+        <span>
+          매달{' '}
+          <NumVal
+            label="월 납입액"
+            text={manWon(m)}
+            value={monthly}
+            onChange={setMonthly}
+            suffix="원"
+            money
+            slider={{ min: 0, max: 2000000, step: 10000 }}
+          />
+          씩
+        </span>
+        <span>
+          <NumVal label="기간" text={`${n}개월`} value={months} onChange={setMonths} {...MONTHS} /> 넣으면
+        </span>
+        <span>
+          이자 <NumVal label="연이율" text={`연 ${num(rate)}%`} value={rate} onChange={setRate} {...RATE} />,{' '}
+          <PickVal label="세금" options={TAX_MODES} value={tax} onChange={setTax} />
+        </span>
+      </Head>
+      {/* 답 → 저장 → 광고로 여는 덤 → 자세히. 조건은 위 문장에서 바꾼다. */}
+      <div className="card">
         <Result
           label="만기에 받는 돈"
           big={won(r.total)}
-          sub={basis(num(rate), n, tax)}
           rows={[
             ['넣는 돈', won(r.principal)],
-            ['세후 이자', won(r.netInterest)],
-          ]}
-          more={[
-            ['세전 이자', won(r.interest)],
-            [tax === 'general' ? '이자소득세 15.4%' : '세금', won(-r.tax)],
-            ['월복리로 받으면', won(compoundTotal)],
-            ['월복리로 더 받는 돈', won(compoundTotal - r.total)],
+            [tax === 'pre' ? '세전 이자' : '세후 이자', won(r.netInterest)],
           ]}
         />
+        {/* 재방문 장치(진행률·만기 D-day·납입 체크)는 저장한 적금이 있을 때만 켜진다 */}
+        <button className="btn-primary" onClick={saveToMine} disabled={m === 0 || n === 0}>
+          {announced ? '광고 보고 내 적금에 저장' : '내 적금에 저장'}
+        </button>
         {m > 0 && n > 0 && (
-          <div className="ctas">
+          <>
             {unlocked.early ? (
               <EarlyPanel monthly={m} months={n} tax={tax} fullNetInterest={r.netInterest} />
             ) : (
-              <RewardCta label="중도해지 금액 보기" onOpen={(via) => onUnlock('early', via)} />
+              <RewardCta icon="early" label="중도해지 금액" onOpen={(via) => onUnlock('early', via)} />
             )}
             {unlocked.tax ? (
               <TaxPanel monthly={m} rate={num(rate)} months={n} />
             ) : (
-              <RewardCta label="비과세 비교 보기" onOpen={(via) => onUnlock('tax', via)} />
+              <RewardCta
+                icon="tax"
+                label={tax === 'exempt' ? '일반 과세와 비교' : '비과세와 비교'}
+                onOpen={(via) => onUnlock('tax', via)}
+              />
             )}
-          </div>
+          </>
         )}
-      </div>
-
-      <div className="block">
-        <Field label="월 납입액" value={monthly} onChange={setMonthly} suffix="원" money slider={{ min: 0, max: 2000000, step: 10000 }} />
-        <Field label="연이율" value={rate} onChange={setRate} suffix="%" slider={{ min: 0, max: 10, step: 0.1 }} />
-        <Field label="기간" value={months} onChange={setMonths} suffix="개월" slider={{ min: 1, max: 60, step: 1 }} />
-        <TaxPicker mode={tax} onChange={setTax} />
-        <div className="ctas">
-          {/* 재방문 장치(진행률·만기 D-day·납입 체크)는 저장한 적금이 있을 때만 켜진다 */}
-          <button className="btn-primary" onClick={saveToMine} disabled={m === 0 || n === 0}>
-            {announced ? '광고 보고 내 적금에 저장' : '내 적금에 저장'}
-          </button>
-          {series ? (
-            <SeriesList totals={savingsSeries(m, num(rate), n, tax)} />
-          ) : (
-            canShowRewarded() && <RewardCta label="월별 금액 보기" onOpen={() => openSeries(setSeries)} />
-          )}
-        </div>
+        {series ? (
+          <SeriesList totals={savingsSeries(m, num(rate), n, tax)} />
+        ) : (
+          canShowRewarded() && <RewardCta icon="series" label="월별 금액" onOpen={() => openSeries(setSeries)} />
+        )}
+        <More>
+          <Rows
+            rows={[
+              ['세전 이자', won(r.interest)],
+              [tax === 'general' ? '이자소득세 15.4%' : '세금', won(-r.tax)],
+              ['월복리로 받으면', won(compoundTotal)],
+              ['월복리로 더 받는 돈', won(compoundTotal - r.total)],
+            ]}
+          />
+        </More>
       </div>
     </section>
   );
@@ -575,29 +714,39 @@ function GoalTab() {
 
   return (
     <section>
-      <div className="block">
-        {need === 0 ? (
-          <Result label="한 달에 넣을 돈" big="0원" sub="목표 금액과 기간을 넣어 주세요" />
-        ) : (
-          <Result
-            label="한 달에 넣을 돈"
-            big={won(need)}
-            sub={basis(num(rate), num(months), tax)}
-            rows={[
-              ['넣는 돈', won(check.principal)],
-              ['세후 이자', won(check.netInterest)],
-              // 월 납입액을 올림해 목표를 채우므로 만기액은 목표보다 몇 원 넘칠 수 있다
-              ['만기에 받는 돈', won(check.total)],
-            ]}
+      <Head art={targetArt}>
+        <span>
+          <NumVal
+            label="목표 금액"
+            text={manWon(num(goal))}
+            value={goal}
+            onChange={setGoal}
+            suffix="원"
+            money
+            slider={{ min: 0, max: 100000000, step: 1000000 }}
           />
-        )}
-      </div>
-      <div className="block">
-        <Field label="목표 금액" value={goal} onChange={setGoal} suffix="원" money slider={{ min: 0, max: 100000000, step: 1000000 }} />
-        <Field label="기간" value={months} onChange={setMonths} suffix="개월" slider={{ min: 1, max: 60, step: 1 }} />
-        <Field label="연이율" value={rate} onChange={setRate} suffix="%" slider={{ min: 0, max: 10, step: 0.1 }} />
-        {/* 과세 방식은 입력이다 — 여기서 전면 카운터를 올리면 조작 중에 광고가 뜬다 */}
-        <TaxPicker mode={tax} onChange={setTax} />
+          을
+        </span>
+        <span>
+          <NumVal label="기간" text={`${num(months)}개월`} value={months} onChange={setMonths} {...MONTHS} /> 모으면
+        </span>
+        <span>
+          이자 <NumVal label="연이율" text={`연 ${num(rate)}%`} value={rate} onChange={setRate} {...RATE} />,{' '}
+          {/* 과세 방식은 입력이다 — 여기서 전면 카운터를 올리면 조작 중에 광고가 뜬다 */}
+          <PickVal label="세금" options={TAX_MODES} value={tax} onChange={setTax} />
+        </span>
+      </Head>
+      <div className="card">
+        <Result
+          label="한 달에 넣을 돈"
+          big={won(need)}
+          rows={[
+            ['넣는 돈', won(check.principal)],
+            [tax === 'pre' ? '세전 이자' : '세후 이자', won(check.netInterest)],
+            // 월 납입액을 올림해 목표를 채우므로 만기액은 목표보다 몇 원 넘칠 수 있다
+            ['만기에 받는 돈', won(check.total)],
+          ]}
+        />
       </div>
     </section>
   );
@@ -617,36 +766,47 @@ function DepositTab() {
 
   return (
     <section>
-      <div className="block">
+      <Head art={bankArt}>
+        <span>
+          <NumVal
+            label="맡길 돈"
+            text={manWon(num(principal))}
+            value={principal}
+            onChange={setPrincipal}
+            suffix="원"
+            money
+            slider={{ min: 0, max: 100000000, step: 1000000 }}
+          />
+          을
+        </span>
+        <span>
+          <NumVal label="기간" text={`${num(months)}개월`} value={months} onChange={setMonths} {...MONTHS} /> 맡기면
+        </span>
+        <span>
+          <NumVal label="연이율" text={`연 ${num(rate)}%`} value={rate} onChange={setRate} {...RATE} />{' '}
+          <PickVal
+            label="이자"
+            options={[
+              { key: 'simple', label: '단리' },
+              { key: 'compound', label: '월복리' },
+            ]}
+            value={compound ? 'compound' : 'simple'}
+            onChange={(v) => setCompound(v === 'compound')}
+          />
+          , <PickVal label="세금" options={TAX_MODES} value={tax} onChange={setTax} />
+        </span>
+      </Head>
+      <div className="card">
         <Result
           label="만기에 받는 돈"
           big={won(r.total)}
-          sub={basis(num(rate), num(months), tax, compound)}
           rows={[
             ['맡긴 돈', won(r.principal)],
-            ['세후 이자', won(r.netInterest)],
-          ]}
-          more={[
             ['세전 이자', won(r.interest)],
             [tax === 'general' ? '이자소득세 15.4%' : '세금', won(-r.tax)],
+            ['세후 이자', won(r.netInterest)],
           ]}
         />
-      </div>
-      <div className="block">
-        <Field label="맡길 돈" value={principal} onChange={setPrincipal} suffix="원" money slider={{ min: 0, max: 100000000, step: 1000000 }} />
-        <Field label="연이율" value={rate} onChange={setRate} suffix="%" slider={{ min: 0, max: 10, step: 0.1 }} />
-        <Field label="기간" value={months} onChange={setMonths} suffix="개월" slider={{ min: 1, max: 60, step: 1 }} />
-        <Seg
-          label="이자"
-          options={[
-            { key: 'simple', label: '단리' },
-            { key: 'compound', label: '월복리' },
-          ]}
-          value={compound ? 'compound' : 'simple'}
-          onChange={(v) => setCompound(v === 'compound')}
-        />
-        {/* 과세 방식은 입력이다 — 여기서 전면 카운터를 올리면 조작 중에 광고가 뜬다 */}
-        <TaxPicker mode={tax} onChange={setTax} />
       </div>
     </section>
   );
@@ -672,6 +832,7 @@ function HomeCard({
   onUnlock,
   onDelete,
   quiet,
+  children,
 }: {
   pick: HomePick;
   unlocked: Unlocked;
@@ -679,9 +840,11 @@ function HomeCard({
   onDelete: () => void;
   /** 아래에 등록 폼이 열려 있으면 강조색을 저장 버튼에 넘긴다 */
   quiet: boolean;
+  /** 해지 줄 바로 아래에 이어 붙일 줄 */
+  children?: ReactNode;
 }) {
   const [checks, setChecks] = useState<PayCheckMap>(loadPayChecks);
-  const { item: it, d, matured } = pick;
+  const { item: it, matured } = pick;
   const mode = it.taxMode ?? 'general';
   const end = maturityDate(it.startDate, it.months);
   const done = monthsElapsed(it.startDate, it.months);
@@ -698,56 +861,63 @@ function HomeCard({
     if (!checked) maybeAskReviewSettled();
   };
   return (
-    <div className="block">
-      <div className="home-top">
-        <h2>{it.name}</h2>
-        <span className="dday">{dDayText(d)}</span>
-      </div>
+    <>
       <div className="result">
         <span className="result-label">만기에 받는 돈</span>
         <BigNumber value={won(full.total)} />
-        <span className="result-sub">
-          {dateKo(end)} 만기, {TAX_NOTE[mode]}
-        </span>
         <div className="bar" aria-hidden="true">
           <span style={{ width: `${it.months > 0 ? (done / it.months) * 100 : 0}%` }} />
         </div>
         <Rows rows={[[`넣은 돈 (${done}/${it.months}개월)`, won(paid.principal)]]} />
-        <More>
-          <SavingDetail item={it} onDelete={onDelete} />
-        </More>
       </div>
       {!matured && (
-        <div className="ctas">
-          <button
-            className={checked ? 'btn-soft paid' : quiet ? 'btn-soft' : 'btn-primary'}
-            role="switch"
-            aria-checked={checked}
-            onClick={toggle}
-          >
-            {checked ? `${month}월 납입 완료` : `${month}월 납입했어요`}
-            {checked && (
-              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m5 12.5 4.5 4.5L19 7.5" />
-              </svg>
-            )}
-          </button>
-          {/* 만기 당일(done === months)에는 「해지」가 아니라 만기라 계산할 게 없다 — 광고만 보고 빈손이 되지 않게 숨긴다 */}
-          {done >= 1 &&
-            done < it.months &&
-            (unlocked.early_home ? (
-              <EarlyPanel monthly={it.monthly} months={it.months} tax={mode} fullNetInterest={full.netInterest} fixedPaid={done} />
-            ) : (
-              <RewardCta label="해지 금액 보기" onOpen={(via) => onUnlock('early_home', via)} />
-            ))}
-        </div>
+        <button
+          className={checked ? 'btn-soft paid' : quiet ? 'btn-soft' : 'btn-primary'}
+          role="switch"
+          aria-checked={checked}
+          onClick={toggle}
+        >
+          {checked ? `${month}월 납입 완료` : `${month}월 납입했어요`}
+          {checked && (
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12.5 4.5 4.5L19 7.5" />
+            </svg>
+          )}
+        </button>
       )}
-    </div>
+      {/* 만기 당일(done === months)에는 「해지」가 아니라 만기라 계산할 게 없다 — 광고만 보고 빈손이 되지 않게 숨긴다 */}
+      {!matured &&
+        done >= 1 &&
+        done < it.months &&
+        (unlocked.early_home ? (
+          <EarlyPanel monthly={it.monthly} months={it.months} tax={mode} fullNetInterest={full.netInterest} fixedPaid={done} />
+        ) : (
+          <RewardCta icon="early" label="지금 해지하면" onOpen={(via) => onUnlock('early_home', via)} />
+        ))}
+      {children}
+      <More>
+        <Rows rows={[['만기', dateKo(end)]]} />
+        <SavingDetail item={it} onDelete={onDelete} />
+      </More>
+    </>
   );
 }
 
+/** 문장 끝. 만기까지 며칠 남았는지. */
+function leftText(d: number): string {
+  return d < 0 ? '만기가 지났어요' : d === 0 ? '오늘 만기예요' : `${d}일 남았어요`;
+}
+
+/** 적금 그림. 이름에서 알 수 있으면 그것으로, 아니면 절반을 넘길 때 새싹이 화분이 된다. */
+function savingArt(it: SavedSaving): string {
+  if (/여행|휴가/.test(it.name)) return tripArt;
+  if (/학자금|등록금|청년/.test(it.name)) return capArt;
+  const done = monthsElapsed(it.startDate, it.months);
+  return done >= it.months ? bagArt : done * 2 >= it.months ? plantArt : seedArt;
+}
+
 function dDayText(d: number): string {
-  return d < 0 ? '만기 지남' : d === 0 ? '오늘 만기' : `D-${d}`;
+  return d < 0 ? '만기 지남' : d === 0 ? '오늘 만기' : `${d}일 남음`;
 }
 
 /** 접어 둔 조건·이자 내역과 삭제. */
@@ -833,49 +1003,26 @@ function MyTab({
 
   return (
     <section>
-      {pick && (
-        <HomeCard
-          pick={pick}
-          unlocked={unlocked}
-          onUnlock={onUnlock}
-          onDelete={() => remove(pick.item.id)}
-          quiet={formOpen}
-        />
+      {pick ? (
+        <Head art={savingArt(pick.item)}>
+          <span>{pick.item.name}</span>
+          <span>{leftText(pick.d)}</span>
+        </Head>
+      ) : (
+        <Head art={seedArt}>
+          <span>가입한 적금을</span>
+          <span>넣어 주세요</span>
+        </Head>
       )}
-      {pick && (
-        <div className="block">
-          {others.length > 0 && (
-            <ul className="savings">
-              {others.map((it) => {
-                const mode = it.taxMode ?? 'general';
-                return (
-                  <li key={it.id}>
-                    <details>
-                      <summary>
-                        <span className="saving-name">
-                          {it.name}
-                          <small>{dDayText(dDay(maturityDate(it.startDate, it.months)))}</small>
-                        </span>
-                        <strong>{won(savingsSimple(it.monthly, it.ratePct, it.months, mode).total)}</strong>
-                      </summary>
-                      <Rows
-                        rows={[
-                          ['만기', dateKo(maturityDate(it.startDate, it.months))],
-                          [
-                            `넣은 돈 (${monthsElapsed(it.startDate, it.months)}/${it.months}개월)`,
-                            won(savingsSimple(it.monthly, it.ratePct, monthsElapsed(it.startDate, it.months), mode).principal),
-                          ],
-                        ]}
-                      />
-                      <SavingDetail item={it} onDelete={() => remove(it.id)} />
-                      {series && <SeriesList totals={savingsSeries(it.monthly, it.ratePct, it.months, mode)} />}
-                    </details>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <div className="ctas">
+      <div className="card">
+        {pick && (
+          <HomeCard
+            pick={pick}
+            unlocked={unlocked}
+            onUnlock={onUnlock}
+            onDelete={() => remove(pick.item.id)}
+            quiet={formOpen}
+          >
             {/* 토스 앱 밖에서는 canShowRewarded()가 false라 버튼 자체가 안 보인다 */}
             {series ? (
               <SeriesList
@@ -883,55 +1030,88 @@ function MyTab({
                 totals={savingsSeries(pick.item.monthly, pick.item.ratePct, pick.item.months, pick.item.taxMode ?? 'general')}
               />
             ) : (
-              canShowRewarded() && <RewardCta label="월별 금액 보기" onOpen={() => openSeries(setSeries)} />
+              canShowRewarded() && <RewardCta icon="series" label="월별 금액" onOpen={() => openSeries(setSeries)} />
             )}
-            {!formOpen && (
-              <button className="btn-text" onClick={() => setAdding(true)}>
-                적금 추가
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+          </HomeCard>
+        )}
+        {others.length > 0 && (
+          <ul className="savings">
+            {others.map((it) => {
+              const mode = it.taxMode ?? 'general';
+              return (
+                <li key={it.id}>
+                  <details>
+                    <summary className="line">
+                      <span className="badge">
+                        <img src={savingArt(it)} width="26" height="26" alt="" />
+                      </span>
+                      <span className="saving-name">
+                        <strong>{won(savingsSimple(it.monthly, it.ratePct, it.months, mode).total)}</strong>
+                        <small>
+                          {it.name}, <span>{dDayText(dDay(maturityDate(it.startDate, it.months)))}</span>
+                        </small>
+                      </span>
+                    </summary>
+                    <Rows
+                      rows={[
+                        ['만기', dateKo(maturityDate(it.startDate, it.months))],
+                        [
+                          `넣은 돈 (${monthsElapsed(it.startDate, it.months)}/${it.months}개월)`,
+                          won(savingsSimple(it.monthly, it.ratePct, monthsElapsed(it.startDate, it.months), mode).principal),
+                        ],
+                      ]}
+                    />
+                    <SavingDetail item={it} onDelete={() => remove(it.id)} />
+                    {series && <SeriesList totals={savingsSeries(it.monthly, it.ratePct, it.months, mode)} />}
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {!formOpen && (
+          <button className="btn-text" onClick={() => setAdding(true)}>
+            적금 추가
+          </button>
+        )}
 
-      {formOpen && (
-        <div className="block">
-          <h2 className="form-title">가입한 적금을 넣어 주세요</h2>
-          <Field label="월 납입액" value={monthly} onChange={setMonthly} suffix="원" money />
-          <Field label="연이율" value={rate} onChange={setRate} suffix="%" />
-          <Field label="기간" value={months} onChange={setMonths} suffix="개월" />
-          <label className="field-row">
-            <span className="field-label">가입일</span>
-            <span className="field-box">
-              <input className="field-input" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
-            </span>
-          </label>
-          <label className="field-row">
-            <span className="field-label">이름</span>
-            <span className="field-box">
-              <input
-                className="field-input"
-                type="text"
-                placeholder="내 적금"
-                value={name}
-                maxLength={20}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </span>
-          </label>
-          <div className="ctas">
+        {formOpen && (
+          <div className="form">
+            {pick && <h2>적금 추가</h2>}
+            <Field label="월 납입액" value={monthly} onChange={setMonthly} suffix="원" money />
+            <Field label="연이율" value={rate} onChange={setRate} suffix="%" />
+            <Field label="기간" value={months} onChange={setMonths} suffix="개월" />
+            <label className="field-row">
+              <span className="field-label">가입일</span>
+              <span className="field-box">
+                <input className="field-input" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+              </span>
+            </label>
+            <label className="field-row">
+              <span className="field-label">이름</span>
+              <span className="field-box">
+                <input
+                  className="field-input"
+                  type="text"
+                  placeholder="내 적금"
+                  value={name}
+                  maxLength={20}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </span>
+            </label>
             <button className="btn-primary" onClick={add} disabled={num(monthly) === 0 || num(months) === 0}>
               적금 저장
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }
 
 const TAB_ICONS: Record<Tab, string> = {
-  적금: 'M4 20V11M10 20V7M16 20v-6M4 20h17M14 6l3-3 3 3M17 3v7',
+  적금: 'M4 21v-8h4v8zM10 21V9h4v12zM16 21V4h4v17z',
   목표: 'M6 21V4M6 5h11l-2.5 4L17 13H6',
   예금: 'M4 10h16L12 4zM6 10v8M10 10v8M14 10v8M18 10v8M4 20h16',
   '내 적금': 'M6 3h12v18l-6-4-6 4z',
@@ -941,7 +1121,7 @@ const TAB_ICONS: Record<Tab, string> = {
 function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
   return (
     <div className="tabbar" role="tablist">
-      <i className="tab-ind" style={{ transform: `translateX(${TABS.indexOf(tab) * 100}%)` }} />
+
       {TABS.map((t) => (
         <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? ' on' : ''}`} onClick={() => onChange(t)}>
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
@@ -1017,12 +1197,14 @@ export function App() {
       {tab === '예금' && <DepositTab />}
       {tab === '내 적금' && <MyTab items={savings} onChange={updateSavings} unlocked={unlocked} onUnlock={unlock} />}
 
-      {/* 답 아래에 둔다. 첫 질문 화면에서는 묻는 것이 둘이 되지 않게 숨긴다. 재노출은 PushOptIn 이 막는다. */}
-      {(tab !== '적금' || answer !== null) && <PushOptIn />}
+      <div className="tail">
+        {/* 답 아래에 둔다. 첫 질문 화면에서는 묻는 것이 둘이 되지 않게 숨긴다. 재노출은 PushOptIn 이 막는다. */}
+        {(tab !== '적금' || answer !== null) && <PushOptIn />}
 
-      <p className="disclaimer">
-        <span>참고용 계산이라 실제 금액과 다를 수 있어요.</span> <span>입력한 값은 이 기기에만 저장돼요.</span>
-      </p>
+        <p className="disclaimer">
+          <span>참고용 계산이라 실제 금액과 다를 수 있어요.</span> <span>입력한 값은 이 기기에만 저장돼요.</span>
+        </p>
+      </div>
 
       {/* 메뉴와 배너는 한 덩어리로 바닥에 붙는다. sticky 라 마지막에 와야 한다 */}
       <div className="dock">

@@ -19,6 +19,16 @@ const clickTab = (page, name) => page.evaluate((n) => {
 const clickBtn = (page, name) => page.evaluate((n) => {
   [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === n)?.click();
 }, name);
+// 문장 속 값 → 입력창에서 바꾸고 확인
+const setVal = async (page, label, v) => {
+  await page.evaluate((l) => document.querySelector(`.val[aria-label^="${l} "]`).click(), label); await wait(60);
+  await page.evaluate((val) => {
+    const el = document.querySelector('.sheet .ask-input');
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, val);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, v);
+  await clickBtn(page, '확인'); await wait(60);
+};
 let browser;
 try {
   let up = false;
@@ -46,18 +56,19 @@ try {
   await page.evaluate(() => { document.querySelector('.more').open = true; });
 
   // 적금(단리): 월 30만·연 3.5%·12개월·일반과세 → 이자 68,250, 세금 10,511, 총 3,657,739
-  await setInput(page, 0, '300000'); await setInput(page, 1, '3.5'); await setInput(page, 2, '12'); await wait(150);
+  await setVal(page, '월 납입액', '300000'); await setVal(page, '연이율', '3.5'); await setVal(page, '기간', '12');
   ok((await text()).includes('3,657,739'), '적금 단리 만기액 (3,657,739원)');
   ok((await text()).includes('68,250'), '세전 이자 (68,250원)');
 
   // 세전 선택 시 총액 = 3,668,250
-  await page.evaluate(() => [...document.querySelectorAll('.seg-btn')].find((c) => c.innerText === '세전')?.click());
+  await clickBtn(page, '세금 15.4%'); await wait(60);
+  await clickBtn(page, '세금 떼기 전');
   await wait(150);
   ok((await text()).includes('3,668,250'), '세전 만기액 (3,668,250원)');
 
   // 목표 역산: 이율 0%·10개월·목표 100만 → 월 100,000원
   await clickTab(page, '목표'); await wait(150);
-  await setInput(page, 0, '1000000'); await setInput(page, 1, '10'); await setInput(page, 2, '0'); await wait(150);
+  await setVal(page, '목표 금액', '1000000'); await setVal(page, '기간', '10'); await setVal(page, '연이율', '0');
   ok((await text()).includes('100,000'), '목표 역산 (월 100,000원)');
   await noBad('목표');
 
@@ -66,7 +77,7 @@ try {
   ok((await text()).includes('10,253,800'), '예금 단리 만기액 (10,253,800원)');
 
   // 0 입력 방어
-  await setInput(page, 0, '0'); await setInput(page, 2, '0'); await wait(150);
+  await setVal(page, '맡길 돈', '0'); await setVal(page, '기간', '0');
   await noBad('예금 0값');
 
   // 내 적금 저장 + D-day
@@ -76,7 +87,7 @@ try {
   await wait(200);
   let t = await text();
   ok(t.includes('테스트적금'), '적금 저장됨');
-  ok(/D-\d+|오늘 만기/.test(t), '만기 D-day 표시');
+  ok(/\d+일 남았어요|오늘 만기/.test(t), '만기 D-day 표시');
   await noBad('내 적금');
 
   // 리로드 영속성
@@ -89,7 +100,7 @@ try {
   await page.reload({ waitUntil: 'networkidle0' });
   await clickTab(page, '내 적금'); await wait(200);
   t = await text();
-  ok(t.includes('가입한 적금을 넣어 주세요') && !t.includes('테스트적금'), '손상 localStorage → 빈 상태 복구');
+  ok(/가입한 적금을\s*넣어 주세요/.test(t) && !t.includes('테스트적금'), '손상 localStorage → 빈 상태 복구');
   await noBad('손상 복구');
 
   ok(errs.length === 0, '콘솔 에러 0건' + (errs.length ? ' — ' + errs[0] : ''));

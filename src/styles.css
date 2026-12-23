@@ -1,14 +1,16 @@
-/* 2026-12-23 화면 덜어내기. 토큰 정본은 여기다. 라이트 전용(앱인토스). */
+/* 2026-12-23 3안(문장형). 토큰 정본은 여기다. 라이트 전용(앱인토스). */
 @import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 :root {
-  --accent: #ffc42e; /* 주 버튼 한 곳에만. 글자는 먹색 */
+  --accent: #ffc42e; /* 주 버튼, 문장 속 밑줄. 글자는 먹색 */
   --accent-press: #f2b30f;
-  --ink: #1a1917;
-  --sub: #5d5a53;
-  --soft: #f3f2ef;
-  --soft-press: #e8e6e1;
-  --line: #e6e4df;
-  --bg: #ffffff;
+  --ink: #1b1a17;
+  --sub: #6f6a5f;
+  --soft: #f7f4ea;
+  --soft-press: #ece7d8;
+  --line: #f0ede4;
+  --gold: #8a6400; /* 줄 앞 작은 그림 */
+  --tint: #fff6d9; /* 화면 바탕 */
+  --bg: #ffffff; /* 흰 묶음 */
   --gap: 20px;
   --maxw: 480px;
 }
@@ -16,7 +18,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { color-scheme: light; overflow-x: hidden; }
 body {
-  background: var(--bg); color: var(--ink);
+  background: var(--tint); color: var(--ink);
   font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
   font-size: 16px; line-height: 1.5; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
   word-break: keep-all; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
@@ -28,164 +30,194 @@ svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* min-height 가 있어야 내용이 짧을 때 .dock 의 margin-top:auto 가 바닥까지 민다 */
+/* min-height 가 있어야 내용이 짧을 때 .tail 이 바닥까지 늘어난다 */
 .app { max-width: var(--maxw); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; }
 
 /* ---------- 탭 ----------
    메뉴는 떠 있는 알약, 그 아래 배너. .dock 이 둘을 함께 바닥에 붙인다.
-   fixed 가 아니라 sticky 라 문서에서 자기 자리를 차지해 마지막 내용을 덮지 않는다.
-   sticky 는 밀어내지 못하므로 내용이 짧을 때는 margin-top:auto 가 바닥까지 민다. */
-.dock { position: sticky; bottom: 0; z-index: 20; margin-top: auto; padding-bottom: env(safe-area-inset-bottom, 0px); pointer-events: none; }
+   fixed 가 아니라 sticky 라 문서에서 자기 자리를 차지해 마지막 내용을 덮지 않는다. */
+.dock { position: sticky; bottom: 0; z-index: 20; padding-bottom: env(safe-area-inset-bottom, 0px); pointer-events: none; }
 .dock > * { pointer-events: auto; }
 .tabbar {
-  position: relative; margin: 0 auto 12px; width: min(348px, calc(100vw - 32px)); height: 62px; padding: 4px;
-  border-radius: 31px; background: var(--bg); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
+  position: relative; margin: 0 auto 12px; width: min(326px, calc(100vw - 48px)); height: 62px; padding: 4px;
+  border-radius: 31px; background: var(--bg); box-shadow: 0 4px 20px rgba(60, 45, 0, 0.16);
   display: grid; grid-template-columns: repeat(4, 1fr);
 }
-.tab-ind {
-  position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 4); border-radius: 27px;
-  background: var(--soft); transition: transform 0.24s ease-out;
-}
-.tabbar button {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 13px; line-height: 16px; font-weight: 600; color: var(--sub);
 }
-.tabbar button svg { stroke-width: 1.9; }
-.tabbar .on { font-weight: 750; color: var(--ink); }
-.tabbar .on svg { stroke-width: 2.3; }
-@media (prefers-reduced-motion: reduce) { .tab-ind { transition: none; } }
+.tab svg { stroke-width: 1.9; }
+.tab.on { font-weight: 700; color: var(--ink); }
+.tab.on svg { fill: currentColor; }
 
-/* ---------- 구역 ---------- */
-.block { padding: 24px var(--gap); display: flex; flex-direction: column; }
-.block + .block { border-top: 10px solid var(--soft); }
-h2 { font-size: 20px; font-weight: 750; line-height: 1.35; letter-spacing: -0.03em; text-wrap: balance; }
+/* ---------- 문장과 흰 묶음 ---------- */
+section { display: contents; }
+.head { padding: 12px calc(var(--gap) + 4px) 22px; }
+/* 그림은 띄워서 첫 두 줄만 비켜 간다. 값이 길면 글이 알아서 다음 줄로 간다 */
+.head img { float: right; width: 96px; height: 96px; margin: 0 0 -16px 8px; }
+.head h2 {
+  font-size: 28px; font-weight: 700; line-height: 1.5; letter-spacing: -0.035em;
+  font-variant-numeric: normal; overflow-wrap: anywhere;
+}
+.head h2 > span { display: block; }
+.val { position: relative; line-height: 1.3; font-weight: 700; border-bottom: 3px solid var(--accent); }
+.val::after { content: ''; position: absolute; inset: -4px 0 -8px; } /* 손가락이 닿는 높이를 넓힌다 */
+.val:active { background: #ffe9a8; }
+.card, .tail { margin: 0 var(--gap); padding: 0 var(--gap); background: var(--bg); }
+.card { padding-top: 20px; border-radius: 24px 24px 0 0; display: flex; flex-direction: column; }
+/* 흰 묶음이 떠 있는 메뉴 뒤까지 이어진다 */
+.tail { flex: 1; padding-top: 8px; padding-bottom: 74px; margin-bottom: -74px; }
+h2 { font-size: 20px; font-weight: 700; line-height: 1.35; letter-spacing: -0.03em; }
 
 /* ---------- 답 ---------- */
 .result { display: flex; flex-direction: column; }
-.result-label { font-size: 17px; font-weight: 600; }
+.result-label { font-size: 15px; font-weight: 500; color: var(--sub); }
 .big {
   /* --em: 글자 폭 합계(BigNumber 가 센다). 화면 폭을 넘지 않는 가장 큰 크기 */
-  font-size: min(52px, calc((min(100vw, var(--maxw)) - var(--gap) * 2) / var(--em)));
-  font-weight: 800; line-height: 1.25; letter-spacing: -0.04em; white-space: nowrap;
+  font-size: min(32px, calc((min(100vw, var(--maxw)) - var(--gap) * 4) / var(--em)));
+  font-weight: 700; line-height: 1.3; letter-spacing: -0.03em; font-variant-numeric: normal; white-space: nowrap;
 }
-.result-sub { font-size: 15px; color: var(--sub); text-wrap: balance; }
-.rows { margin-top: 16px; }
-.rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; padding: 4px 0; }
-.rows dt { color: var(--sub); }
-.rows dd { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.rows { margin-top: 6px; }
+.rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; min-height: 44px; }
+.rows dt { font-weight: 500; color: var(--sub); }
+.rows dd { margin-left: auto; font-size: 17px; font-weight: 650; white-space: nowrap; }
 .rows .strong dt { color: var(--ink); font-weight: 700; }
-.rows .strong dd { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+.rows .strong dd { font-size: 24px; font-weight: 700; letter-spacing: -0.03em; }
 
 summary { list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 .more > summary {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
-  font-size: 15px; font-weight: 600; color: var(--sub);
+  display: flex; align-items: center; justify-content: space-between; min-height: 54px;
+  font-weight: 600; color: var(--sub);
 }
 .more > summary::after, .savings summary::after {
-  content: ''; width: 8px; height: 8px; flex: none; border: solid var(--sub); border-width: 0 2px 2px 0;
+  content: ''; width: 8px; height: 8px; margin-right: 4px; flex: none; border: solid #a39d8f; border-width: 0 2px 2px 0;
   transform: translateY(-2px) rotate(45deg);
 }
 details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .more .rows { margin-top: 0; }
 
 /* ---------- 버튼 ---------- */
-.ctas { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
 .btn-primary, .btn-soft {
-  width: 100%; min-height: 54px; padding: 0 16px; border-radius: 16px; font-size: 17px; font-weight: 700;
+  width: 100%; min-height: 54px; margin: 10px 0 8px; padding: 0 16px; border-radius: 27px; font-size: 17px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; gap: 6px;
 }
 .btn-primary { background: var(--accent); }
 .btn-primary:active { background: var(--accent-press); }
 .btn-soft { background: var(--soft); }
 .btn-soft:active { background: var(--soft-press); }
-.btn-primary:disabled, .btn-soft:disabled { background: var(--soft); color: var(--sub); cursor: default; }
+.btn-primary:disabled { background: var(--soft); color: var(--sub); cursor: default; }
 .btn-text { min-height: 48px; font-weight: 600; color: var(--sub); }
 
-/* ---------- 입력 ---------- */
-.field { padding-bottom: 8px; }
+/* ---------- 그림이 붙은 줄 ---------- */
+.line { width: 100%; min-height: 62px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.line b { flex: 1; min-width: 0; font-weight: 650; }
+.badge {
+  width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--soft); color: var(--gold);
+  display: grid; place-items: center;
+}
+.solid { fill: currentColor; stroke: none; }
+.pill { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--soft); display: grid; place-items: center; font-size: 14px; font-weight: 650; }
+.line:active .pill { background: var(--soft-press); }
+
+/* ---------- 입력 줄 ---------- */
 .field-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
 .field-label { font-weight: 600; white-space: nowrap; }
 .field-box {
-  flex: 0 1 200px; min-width: 0; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--soft);
-  display: flex; align-items: center; gap: 3px; font-size: 18px; font-weight: 700;
+  flex: 0 1 190px; min-width: 0; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--soft);
+  display: flex; align-items: center; gap: 3px; font-size: 17px; font-weight: 650;
 }
-.field-box:focus-within { box-shadow: inset 0 0 0 2px var(--ink); }
+.field-box:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
 .field-input { width: 100%; min-width: 0; height: 48px; border: 0; background: none; text-align: right; }
 .field-input:focus-visible, .ask-input:focus-visible { outline-color: transparent; }
-.field-input::placeholder, .ask-input::placeholder { color: #8d897f; }
+.field-input::placeholder, .ask-input::placeholder { color: #a39d8f; }
 .suffix { white-space: nowrap; }
 /*
   가입일(input[type=date]) — iOS WebView는 날짜 입력을 네이티브 컨트롤로 그려 `width: 100%`를 무시하고
   내용 크기로 잡는다. appearance를 끄고 폭을 직접 잡아야 칸 안에 들어온다(실제 토스 앱에서 넘쳤다).
 */
-.field-input[type='date'] { -webkit-appearance: none; appearance: none; max-width: 100%; font-size: 17px; }
+.field-input[type='date'] { -webkit-appearance: none; appearance: none; max-width: 100%; }
 .field-input::-webkit-date-and-time-value { text-align: right; }
 .field-input::-webkit-datetime-edit { text-align: right; }
 .field-input::-webkit-calendar-picker-indicator { margin: 0 0 0 6px; padding: 0; }
 
-/* 손가락이 닿는 높이는 44px, 눈에 보이는 트랙은 4px — 트랙은 의사요소가 그린다. --fill 은 Field 가 넘긴다 */
-.slider { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: -8px 0; background: transparent; }
-.slider::-webkit-slider-runnable-track {
-  height: 4px; border-radius: 2px;
-  background: linear-gradient(to right, var(--ink) var(--fill, 0%), var(--line) var(--fill, 0%));
+/* 큰 입력칸 — 첫 질문과 입력창이 같이 쓴다 */
+.ask-box {
+  display: flex; align-items: center; gap: 4px; border-bottom: 3px solid var(--accent); cursor: text;
+  font-size: 34px; font-weight: 700; letter-spacing: -0.03em;
 }
-.slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
-.slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--ink); }
-.slider::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%;
-  background: var(--ink); border: 0;
-}
-.slider::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 0; }
-
-.seg { flex: 0 1 260px; display: flex; padding: 3px; border-radius: 14px; background: var(--soft); }
-.seg-btn { flex: 1 1 auto; min-height: 44px; padding: 0 8px; border-radius: 11px; font-size: 15px; font-weight: 600; color: var(--sub); }
-.seg-btn.on { background: var(--bg); color: var(--ink); font-weight: 750; }
-
-/* ---------- 첫 질문 ---------- */
-.ask { padding: 36px var(--gap) 24px; }
-.ask h2 { font-size: 28px; font-weight: 800; }
-.ask-box { margin-top: 20px; display: flex; align-items: center; gap: 4px; border-bottom: 2px solid var(--ink); font-size: 40px; cursor: text; font-weight: 800; letter-spacing: -0.04em; }
-.ask-input { min-width: 0; max-width: calc(100% - 44px); height: 68px; border: 0; background: none; }
-.quick { margin: 16px 0 28px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.quick button { min-height: 48px; border-radius: 14px; background: var(--soft); font-weight: 700; }
+.ask-input { min-width: 0; max-width: calc(100% - 44px); height: 60px; border: 0; background: none; }
+.quick { margin: 16px 0 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.quick button { min-height: 48px; border-radius: 14px; background: var(--soft); font-weight: 650; }
 .quick button:active { background: var(--soft-press); }
 .quick button[aria-pressed='true'] { background: var(--ink); color: #fff; }
 
+/* ---------- 입력창(아래에서 올라온다) ---------- */
+.dim {
+  position: fixed; inset: 0; z-index: 50; background: rgba(27, 26, 23, 0.45);
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center; animation: dim 0.18s ease-out;
+}
+.dim-close { position: absolute; inset: 0; cursor: default; }
+.sheet {
+  position: relative; width: 100%; max-width: var(--maxw); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; border-radius: 28px 28px 0 0; background: var(--bg);
+  padding: 28px 24px calc(12px + env(safe-area-inset-bottom, 0px)); animation: rise 0.24s ease-out;
+}
+.sheet:focus { outline: none; }
+@keyframes dim { from { opacity: 0; } }
+@keyframes rise { from { transform: translateY(40%); } }
+@media (prefers-reduced-motion: reduce) { .dim, .sheet { animation: none; } }
+.sheet .ask-box { margin: 12px 0 16px; }
+.picks { margin: 8px 0; }
+.pick { width: 100%; min-height: 60px; display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 550; }
+.pick[aria-checked='true'] { font-weight: 700; }
+.pick svg { color: var(--gold); }
+
+/* 손가락이 닿는 높이는 44px, 눈에 보이는 트랙은 6px. --fill 은 NumVal 이 넘긴다 */
+.slider { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin-bottom: 12px; background: transparent; }
+.slider::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
+}
+.slider::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
+.slider::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%;
+  background: var(--bg); border: 0; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
+}
+.slider::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28); }
+
 /* ---------- 광고로 연 내용 ---------- */
-.unlocked { padding: 10px 0 14px; }
-.unlocked h2 { font-size: 18px; margin-bottom: 4px; }
-.unlocked .rows { margin-top: 6px; }
+.unlocked { margin: 6px 0; padding: 16px 0 14px; border: solid var(--line); border-width: 1px 0; }
+.unlocked + .unlocked { margin-top: -7px; }
+.unlocked h2 { font-size: 18px; }
 .hint { font-size: 15px; }
 .note { margin-top: 6px; font-size: 14px; color: var(--sub); text-wrap: balance; }
 .series { max-height: 264px; overflow-y: auto; }
 .series li { display: flex; justify-content: space-between; gap: 12px; min-height: 40px; align-items: center; }
 .series li span { white-space: nowrap; }
 .series li span:first-child { color: var(--sub); }
-.series li span:last-child { font-weight: 700; }
+.series li span:last-child { font-weight: 650; }
 
 /* ---------- 내 적금 ---------- */
-.home-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-.home-top h2 { min-width: 0; overflow-wrap: anywhere; }
-.dday { font-size: 17px; font-weight: 700; white-space: nowrap; }
-.bar { height: 8px; margin-top: 18px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.bar span { display: block; height: 100%; border-radius: 4px; background: var(--ink); }
-.bar + .rows { margin-top: 8px; }
-.savings { margin-top: -10px; }
-.savings summary { min-height: 68px; padding: 10px 0; display: flex; align-items: center; gap: 12px; }
-.saving-name { flex: 1; min-width: 0; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.bar { height: 10px; margin-top: 14px; border-radius: 5px; background: #f3efe2; overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.savings { border-top: 1px solid var(--line); padding-top: 4px; }
+.saving-name { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.saving-name strong { display: block; font-size: 17px; font-weight: 650; }
 .saving-name small { display: block; font-size: 14px; font-weight: 500; color: var(--sub); }
-.savings summary strong { font-size: 17px; white-space: nowrap; }
+.saving-name small span { white-space: nowrap; }
+.savings .line { min-height: 68px; }
 .savings .rows { margin-top: 0; }
-.form-title { margin-bottom: 10px; }
+.form > h2 { margin: 12px 0 4px; }
 
 /* ---------- 알림·면책 ---------- */
-.push { margin: 0 var(--gap); min-height: 60px; border-top: 1px solid var(--line); display: flex; align-items: center; font-weight: 600; }
+.push { min-height: 60px; border-top: 1px solid var(--line); display: flex; align-items: center; font-weight: 600; }
 .push > span { flex: 1; min-width: 0; }
-.push-btn { min-height: 44px; padding: 0 14px; font-weight: 750; }
+.push-btn { min-height: 44px; padding: 0 12px; font-weight: 700; }
 .push-close { width: 44px; height: 44px; margin-right: -13px; display: grid; place-items: center; color: var(--sub); }
-.push-again { margin: 0 var(--gap); }
-.disclaimer { padding: 12px var(--gap) 24px; font-size: 13px; color: var(--sub); }
+.push-again { width: 100%; }
+.disclaimer { padding: 12px 0 24px; font-size: 13px; color: var(--sub); }
 .disclaimer span { display: inline-block; }
 
 /* 배너 — .dock 안에서 늘 보인다. 문서 맨 아래에 그냥 두면 스크롤해야 보인다 */
@@ -197,8 +229,8 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 
 @media (max-width: 350px) {
   :root { --gap: 16px; }
-  .field-box { flex-basis: 180px; }
-  .seg { flex-basis: 230px; }
-  .seg-btn { padding: 0 6px; }
+  .head h2 { font-size: 24px; }
+  .head img { width: 80px; height: 80px; margin-bottom: -10px; }
+  .field-box { flex-basis: 168px; }
   .quick { gap: 6px; }
 }

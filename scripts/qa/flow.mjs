@@ -19,7 +19,7 @@ async function open(ls = {}) {
   return {
     p,
     text: () => p.evaluate(() => document.body.innerText),
-    press: async (t) => { await p.evaluate((x) => [...document.querySelectorAll('button')].find((e) => e.innerText.trim() === x).click(), t); await wait(250); },
+    press: async (t) => { await p.evaluate((x) => [...document.querySelectorAll('button')].find((e) => e.innerText.trim() === x || (e.matches('.line') && e.innerText.startsWith(x))).click(), t); await wait(250); },
     shows: (k) => p.evaluate((x) => window.__qa.ads.filter((a) => a.startsWith(`show:${x}`)).length, k),
     get: (k) => p.evaluate((x) => localStorage.getItem(x), k),
     logs: () => p.evaluate(() => JSON.stringify(window.__qa.logs)),
@@ -37,13 +37,14 @@ ok((await s.shows('full')) === 0, '금액을 고르기만 하면 전면이 안 �
 await s.press('광고 보고 만기 금액 보기');
 ok((await s.text()).includes('3,657,739원'), '30만원 → 3,657,739원');
 ok((await s.shows('full')) === 1, '「광고 보고 만기 금액 보기」 → 전면 1회');
-await s.press('광고 보고 비과세 비교 보기');
+ok((await s.text()).includes('광고 보고 열기'), '보상형 줄에 「광고 보고 열기」가 보인다');
+await s.press('비과세와 비교');
 ok((await s.shows('reward')) === 1 && (await s.text()).includes('10,511원'), '보상형 1회 → 비과세 비교 열림');
 await s.press('목표');
 ok((await s.shows('full')) === 1, '탭 전환 → 전면 없음');
 await s.press('적금');
 ok((await s.shows('full')) === 1, '다시 전환해도 전면 없음');
-ok((await s.text()).includes('3,657,739원') && !(await s.text()).includes('광고 보고 비과세'), '돌아와도 답·잠금 해제 유지');
+ok((await s.text()).includes('3,657,739원') && !(await s.text()).includes('비과세와 비교'), '돌아와도 답·잠금 해제 유지');
 await s.close();
 
 s = await open();
@@ -74,6 +75,25 @@ ok((await s.text()).includes('납입 완료'), '다시 열어도 납입 완료')
 await s.p.evaluate(() => { document.querySelector('.savings details').open = true; });
 await s.press('이 적금 삭제').catch(() => {});
 ok(JSON.parse(await s.get('jeokgeum.savings.v1')).length === 2, '삭제 → 하나만 지워진다');
+await s.close();
+s = await open(LAST);
+await s.press('50만원');
+await s.p.evaluate(() => { const e = document.querySelector('.sheet .ask-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '300000'); e.dispatchEvent(new Event('input', { bubbles: true })); });
+await s.press('확인');
+ok((await s.text()).includes('매달 30만원씩') && (await s.text()).includes('7,500,000원') && !(await s.p.$('.sheet')), '문장 속 값 바꾸기 → 답이 다시 계산되고 닫힌다');
+await s.press('비과세');
+await s.press('세금 15.4%');
+ok((await s.text()).includes('7,453,800원') && !(await s.p.$('.sheet')), '세금 고르기 → 바로 닫히고 다시 계산');
+await s.p.click('.val[aria-label^="기간"]');
+await wait(250);
+await s.p.keyboard.press('Escape');
+await wait(200);
+ok(!(await s.p.$('.sheet')) && (await s.p.evaluate(() => document.activeElement.className)) === 'val', 'Esc 로 닫히고 누른 자리로 돌아온다');
+await s.press('24개월');
+await s.p.mouse.click(195, 60);
+await wait(200);
+ok(!(await s.p.$('.sheet')) && (await s.p.evaluate(() => document.body.style.overflow)) === '', '바깥을 누르면 닫히고 스크롤이 풀린다');
+ok((await s.shows('full')) === 0 && (await s.shows('reward')) === 0, '값을 바꾸는 동안 광고 없음');
 await s.close();
 b.process()?.kill();
 console.log(`RESULT: ${n - bad}/${n} 통과`);
