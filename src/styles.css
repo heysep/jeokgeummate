@@ -28,14 +28,32 @@ svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* min-height 가 있어야 내용이 짧을 때 배너의 margin-top:auto 가 바닥까지 민다 */
+/* min-height 가 있어야 내용이 짧을 때 .dock 의 margin-top:auto 가 바닥까지 민다 */
 .app { max-width: var(--maxw); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; }
 
-/* ---------- 탭 ---------- */
-.tabs { display: flex; gap: 4px; padding: 8px calc(var(--gap) - 10px) 0; }
-.tab { position: relative; min-height: 48px; padding: 0 10px; font-size: 18px; font-weight: 600; color: var(--sub); }
-.tab.on { font-weight: 800; color: var(--ink); }
-.tab.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; background: var(--ink); }
+/* ---------- 탭 ----------
+   메뉴는 떠 있는 알약, 그 아래 배너. .dock 이 둘을 함께 바닥에 붙인다.
+   fixed 가 아니라 sticky 라 문서에서 자기 자리를 차지해 마지막 내용을 덮지 않는다.
+   sticky 는 밀어내지 못하므로 내용이 짧을 때는 margin-top:auto 가 바닥까지 민다. */
+.dock { position: sticky; bottom: 0; z-index: 20; margin-top: auto; padding-bottom: env(safe-area-inset-bottom, 0px); pointer-events: none; }
+.dock > * { pointer-events: auto; }
+.tabbar {
+  position: relative; margin: 0 auto 12px; width: min(348px, calc(100vw - 32px)); height: 62px; padding: 4px;
+  border-radius: 31px; background: var(--bg); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
+  display: grid; grid-template-columns: repeat(4, 1fr);
+}
+.tab-ind {
+  position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 4); border-radius: 27px;
+  background: var(--soft); transition: transform 0.24s ease-out;
+}
+.tabbar button {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 13px; line-height: 16px; font-weight: 600; color: var(--sub);
+}
+.tabbar button svg { stroke-width: 1.9; }
+.tabbar .on { font-weight: 750; color: var(--ink); }
+.tabbar .on svg { stroke-width: 2.3; }
+@media (prefers-reduced-motion: reduce) { .tab-ind { transition: none; } }
 
 /* ---------- 구역 ---------- */
 .block { padding: 24px var(--gap); display: flex; flex-direction: column; }
@@ -170,16 +188,10 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .disclaimer { padding: 12px var(--gap) 24px; font-size: 13px; color: var(--sub); }
 .disclaimer span { display: inline-block; }
 
-/*
-  배너는 화면 하단에 붙여 둔다. 문서 맨 아래에 그냥 두면 스크롤해야 보인다.
-  fixed 가 아니라 sticky 인 이유 — 문서 흐름에서 자기 자리를 차지해 마지막 내용을 덮지 않는다.
-  sticky 는 붙잡아 둘 뿐 밀어내지 못하므로, 내용이 짧을 때는 margin-top:auto 가 바닥까지 민다.
-*/
+/* 배너 — .dock 안에서 늘 보인다. 문서 맨 아래에 그냥 두면 스크롤해야 보인다 */
 .ad-banner {
-  position: sticky; bottom: 0; z-index: 20; margin-top: auto;
   display: flex; flex-direction: column; gap: 2px;
-  padding: 6px var(--gap) calc(6px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg); border-top: 1px solid var(--line);
+  padding: 6px var(--gap); background: var(--bg); border-top: 1px solid var(--line);
 }
 .ad-banner-label { font-size: 13px; line-height: 18px; text-align: center; color: var(--sub); }
 

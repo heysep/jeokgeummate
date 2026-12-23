@@ -930,6 +930,30 @@ function MyTab({
   );
 }
 
+const TAB_ICONS: Record<Tab, string> = {
+  적금: 'M4 20V11M10 20V7M16 20v-6M4 20h17M14 6l3-3 3 3M17 3v7',
+  목표: 'M6 21V4M6 5h11l-2.5 4L17 13H6',
+  예금: 'M4 10h16L12 4zM6 10v8M10 10v8M14 10v8M18 10v8M4 20h16',
+  '내 적금': 'M6 3h12v18l-6-4-6 4z',
+};
+
+/** 앱 전체를 오가는 메뉴라 화면 아래에 띄운다. 탭 전환에는 광고를 걸지 않는다(20261223-31 반려). */
+function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
+  return (
+    <div className="tabbar" role="tablist">
+      <i className="tab-ind" style={{ transform: `translateX(${TABS.indexOf(tab) * 100}%)` }} />
+      {TABS.map((t) => (
+        <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? ' on' : ''}`} onClick={() => onChange(t)}>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path d={TAB_ICONS[t]} />
+          </svg>
+          {t}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function App() {
   // 저장 목록은 App이 단일 소유자다. SavingsTab과 MyTab이 각자 localStorage에
   // 쓰면 화면마다 다른 목록을 믿게 되고, 저장 직후 요약 줄이 갱신되지 않는다.
@@ -975,23 +999,6 @@ export function App() {
     <div className="app">
       <h1 className="sr">적금 메이트</h1>
 
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={`tab${tab === t ? ' on' : ''}`}
-            onClick={() => {
-              if (t === tab) return;
-              setTab(t);
-            }}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
       {tab === '적금' &&
         (answer === null ? (
           <AskMonthly onAnswer={setAnswer} />
@@ -1017,8 +1024,11 @@ export function App() {
         <span>참고용 계산이라 실제 금액과 다를 수 있어요.</span> <span>입력한 값은 이 기기에만 저장돼요.</span>
       </p>
 
-      {/* 배너는 sticky라 마지막에 와야 화면 하단에 붙는다 */}
-      <BannerAd adGroupId={AD_GROUP_ID} />
+      {/* 메뉴와 배너는 한 덩어리로 바닥에 붙는다. sticky 라 마지막에 와야 한다 */}
+      <div className="dock">
+        <TabBar tab={tab} onChange={setTab} />
+        <BannerAd adGroupId={AD_GROUP_ID} />
+      </div>
     </div>
   );
 }
